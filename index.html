@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AI Composer</title>
 <style>
 :root{
@@ -27,9 +27,9 @@ input,select,textarea{background:var(--card);border:1px solid var(--line);border
 input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 textarea{resize:vertical;width:100%}
 label{display:block;color:var(--mute);font-size:12px;margin:10px 0 3px}
-#app{display:grid;grid-template-rows:38px 50px 1fr auto;height:100vh}
+#app{display:grid;grid-template-rows:auto auto 1fr auto;height:100vh;height:100dvh}
 /* tabs */
-#tabs{display:flex;align-items:center;gap:4px;padding:0 8px;border-bottom:1px solid var(--line);background:var(--soft);overflow:hidden}
+#tabs{display:flex;min-height:38px;align-items:center;gap:4px;padding:0 8px;border-bottom:1px solid var(--line);background:var(--soft);overflow:hidden}
 #tablist{display:flex;gap:4px;overflow-x:auto;min-width:0}
 .tab{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:8px 8px 0 0;cursor:pointer;white-space:nowrap;color:var(--mute);border:1px solid transparent;border-bottom:none;margin-top:6px}
 .tab.on{background:var(--bg);color:var(--ink);border-color:var(--line)}
@@ -41,15 +41,19 @@ label{display:block;color:var(--mute);font-size:12px;margin:10px 0 3px}
 @keyframes dotp{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--task) 25%,transparent)}}
 .sp{flex:1}
 /* top bar */
-#topbar{display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--card)}
+#topbar{display:flex;align-items:center;gap:6px;padding:7px 10px;flex-wrap:wrap;border-bottom:1px solid var(--line);background:var(--card)}
 #task{flex:1;min-width:120px}
 #runStatus{color:var(--mute);font-size:12px;min-width:70px}
 .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
 /* main */
-main{display:grid;grid-template-columns:1fr;min-height:0}
+main{display:grid;grid-template-columns:1fr;min-height:0;position:relative}
 main.withpanel{grid-template-columns:1fr 360px}
 #canvasWrap{overflow:auto;position:relative;min-height:0;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px}
-#canvas{position:relative}
+#sizer{position:relative}
+#canvas{position:absolute;left:0;top:0;transform-origin:0 0}
+.zoombar{position:absolute;left:10px;bottom:10px;display:flex;gap:4px;z-index:3}
+.zoombar button{width:34px;height:34px;padding:0;box-shadow:var(--shadow)}
+.zoombar .zl{min-width:46px;width:auto;font-size:11px}
 #links{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 #links path{fill:none;stroke:var(--grey);stroke-width:1.6;transition:stroke .3s,stroke-width .3s}
 #links path.custom{stroke-dasharray:6 5}
@@ -66,11 +70,12 @@ main.withpanel{grid-template-columns:1fr 360px}
 .bname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .role{font-size:10px;padding:1px 6px;border-radius:99px;background:var(--soft);color:var(--mute);white-space:nowrap}
 .bmodel{color:var(--mute);font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.busage{display:flex;align-items:center;gap:7px;margin-top:6px}
+.busage{display:flex;align-items:center;gap:7px;margin-top:4px}
 .ring{width:30px;height:30px;flex:none;transform:rotate(-90deg)}
 .ring circle{fill:none;stroke-width:4}
 .ring .bg{stroke:var(--soft)}.ring .fg{stroke-linecap:round;transition:stroke-dashoffset .4s}
 .ut{font-size:11px;font-variant-numeric:tabular-nums}
+.pl{font-size:10px;line-height:1.3;color:var(--mute);font-variant-numeric:tabular-nums;white-space:pre;overflow:hidden;text-overflow:ellipsis}
 .cd{font-size:10px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
 .port{position:absolute;right:-7px;top:50%;width:13px;height:13px;border-radius:50%;background:var(--card);border:2px solid var(--accent);cursor:crosshair;transform:translateY(-50%)}
 .badge{position:absolute;top:-8px;right:10px;background:var(--task);color:#fff;border-radius:99px;font-size:10px;padding:0 6px}
@@ -108,6 +113,7 @@ main.withpanel #panel{display:block}
 .dlg h4{margin:18px 0 4px}
 .grid3{display:grid;grid-template-columns:110px 1fr 1fr 1fr 1fr;gap:6px;align-items:center}
 .grid3 .h{color:var(--mute);font-size:11px}
+.grid3 .usage{grid-column:2 / -1}
 .list{border:1px solid var(--line);border-radius:10px}
 .list>div{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
 .list>div:last-child{border-bottom:none}
@@ -116,8 +122,58 @@ main.withpanel #panel{display:block}
 .skills .list>div{cursor:pointer;flex-direction:column;align-items:flex-start;gap:0}
 /* toasts */
 #toasts{position:fixed;right:14px;top:96px;display:flex;flex-direction:column;gap:6px;z-index:20}
-.toast{background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:10px;box-shadow:var(--shadow);max-width:380px}
+.toast{cursor:pointer;background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:10px;box-shadow:var(--shadow);max-width:380px}
 .toast.err{background:var(--bad);color:#fff}
+
+.only-m{display:none}
+@media (pointer:coarse){
+  .port{width:22px;height:22px;right:-11px}
+  button{min-height:34px}
+}
+/* phone portrait and small tablets */
+@media (max-width:760px){
+  #topbar{gap:5px;padding:6px 8px}
+  #task{flex:1 1 100%;order:-1;font-size:16px}
+  #runStatus{display:none}
+  #topbar button{padding:4px 0;min-width:30px;flex:1 1 30px}
+  #mode{width:auto;flex:none;padding:5px 2px}
+  .sep{display:none}
+  .hide-m{display:none}
+  .only-m{display:inline-block}
+  input,select,textarea{font-size:16px}
+  main.withpanel{grid-template-columns:1fr}
+  #panel{position:fixed;left:0;right:0;bottom:0;height:62dvh;z-index:6;border-left:none;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.18);padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  #approval{flex-wrap:wrap;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  #approval>div:first-child{flex:1 1 100%;display:flex;gap:8px;align-items:baseline}
+  #approval .who{padding-top:0}
+  #approval .acts{flex-direction:row;flex:1 1 100%;justify-content:flex-end}
+  #approval .acts button{width:auto;flex:1}
+  .dlg{width:100vw;max-height:100dvh;height:100dvh;border-radius:0;padding:12px 14px calc(16px + env(safe-area-inset-bottom))}
+  .grid3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .grid3>*{min-width:0;width:100%}
+  .grid3 .h{display:none}
+  .grid3 .pname{grid-column:span 2;font-weight:600;margin-top:8px}
+  .grid3 .usage{grid-column:1 / -1}
+  .skills{grid-template-columns:1fr}
+  .list>div{flex-wrap:wrap}
+  #toasts{left:10px;right:10px;top:calc(8px + env(safe-area-inset-top))}
+  .toast{max-width:none}
+}
+/* phone landscape: little height */
+@media (max-height:500px) and (orientation:landscape){
+  #tabs{min-height:32px}
+  #topbar{padding:4px 8px;flex-wrap:nowrap}
+  #task{order:0;flex:1 1 auto}
+  #runStatus{display:none}
+  .sep{display:none}
+  .hide-m{display:none}
+  .only-m{display:inline-block}
+  main.withpanel{grid-template-columns:1fr}
+  #panel{position:fixed;right:0;top:0;bottom:0;left:auto;height:auto;width:min(380px,55vw);z-index:6;border-radius:0;box-shadow:-6px 0 24px rgba(0,0,0,.18);padding-right:calc(14px + env(safe-area-inset-right))}
+  #approval textarea{height:44px}
+  #approval .acts{flex-direction:row}
+  .dlg{max-height:100dvh;height:100dvh;width:100vw;border-radius:0}
+}
 </style>
 </head>
 <body>
@@ -139,13 +195,14 @@ main.withpanel #panel{display:block}
     <button id="stopBtn" title="Stop">⏹</button>
     <span id="runStatus"></span>
     <span class="sep"></span>
-    <button id="addBlockBtn" title="Add a child block to the selected block">+ Block</button>
-    <button id="memBtn" title="Update the memory in .composer/">Update memory</button>
-    <button id="skillsBtn">Skills</button>
+    <button id="addBlockBtn" title="Add a child block to the selected block">+<span class="hide-m"> Block</span></button>
+    <button id="memBtn" title="Update the memory in .composer/"><span class="hide-m">Update memory</span><span class="only-m">🧠</span></button>
+    <button id="skillsBtn" title="Skills"><span class="hide-m">Skills</span><span class="only-m">★</span></button>
     <button id="settingsBtn" title="Settings">⚙</button>
   </div>
   <main id="main">
-    <div id="canvasWrap"><div id="canvas"><svg id="links"></svg><div id="blocks"></div></div></div>
+    <div id="canvasWrap"><div id="sizer"><div id="canvas"><svg id="links"></svg><div id="blocks"></div></div></div></div>
+    <div class="zoombar"><button id="zoomOut" title="Zoom out">−</button><button id="zoomFit" class="zl" title="Fit to screen">100%</button><button id="zoomIn" title="Zoom in">+</button></div>
     <aside id="panel"></aside>
   </main>
   <footer id="approval"></footer>
@@ -209,7 +266,7 @@ function fmtAmount(v, unit) { return unit === 'usd' ? fmtUsd(v) : fmtTok(v) + ' 
 function fmtDur(ms) { if (ms < 0) ms = 0; const s = Math.floor(ms / 1000), d = Math.floor(s / 86400); const hh = String(Math.floor(s % 86400 / 3600)).padStart(2, '0'), mm = String(Math.floor(s % 3600 / 60)).padStart(2, '0'), ss = String(s % 60).padStart(2, '0'); return (d ? d + 'd ' : '') + `${hh}:${mm}:${ss}`; }
 function fmtTime(t) { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
 function trunc(s, n) { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + `… [${s.length - n} more chars]` : s; }
-function toast(msg, kind) { const t = h('div', { class: 'toast ' + (kind || '') }, msg); $('#toasts').append(t); setTimeout(() => t.remove(), kind === 'err' ? 7000 : 3500); }
+function toast(msg, kind) { const t = h('div', { class: 'toast ' + (kind || ''), title: 'Click to close', onclick: () => t.remove() }, msg); $('#toasts').append(t); setTimeout(() => t.remove(), kind === 'err' ? 7000 : 3500); }
 function download(name, text) { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'agent'; }
 function parseJsonLoose(text) {
@@ -282,7 +339,8 @@ function loadProject(id) {
   const st = p.run?.status;
   if (st === 'running' || st === 'waiting') { p.run.status = 'paused'; }   // reload stops runs; continue with Resume
   projects.set(id, p);
-  idb.get(id).then(hd => { if (hd) handles.set(id, hd); }).catch(() => {});
+  if (p.vfs) makeVfs(id).then(hd => handles.set(id, hd)).catch(() => {});
+  else idb.get(id).then(hd => { if (hd) handles.set(id, hd); }).catch(() => {});
   return p;
 }
 const saveTimers = new Map();
@@ -319,6 +377,7 @@ function periodBounds(plan) {
 function provUsage(prov) {
   const pb = periodBounds(settings.plans[prov]); const s = pb ? pb.s : 0;
   let u = settings.usage[prov];
+  if (u && u.start === 0 && s !== 0) u.start = s;          // first plan setup: keep what was used so far
   if (!u || u.start !== s) u = settings.usage[prov] = { start: s, tok: 0, usd: 0 };
   return u;
 }
@@ -453,13 +512,67 @@ async function ensurePerm(p, ask) {
   } catch { return null; }
 }
 async function pickFolder(p) {
-  if (!window.showDirectoryPicker) return toast('This browser has no File System Access API. Use Chrome or Edge.', 'err');
+  if (!window.showDirectoryPicker) return toast('This browser cannot open a folder. Use "Browser storage" instead.', 'err');
   try {
     const hd = await window.showDirectoryPicker({ mode: 'readwrite' });
-    handles.set(p.id, hd); await idb.set(p.id, hd); p.folder = hd.name; touch(p);
+    handles.set(p.id, hd); await idb.set(p.id, hd); p.folder = hd.name; p.vfs = false; touch(p);
     toast('Project folder: ' + hd.name);
     writeSkillsIndex(p);
   } catch (e) { if (e.name !== 'AbortError') toast(e.message, 'err'); }
+}
+
+/* ----- Browser storage folder (for phones and browsers without the File System Access API) ----- */
+// Files live in IndexedDB (key 'vfs:<project id>') and act like a folder handle.
+async function makeVfs(pid) {
+  const files = (await idb.get('vfs:' + pid)) || {};      // path -> text; 'dir/' -> null
+  let t = null; const save = () => { clearTimeout(t); t = setTimeout(() => idb.set('vfs:' + pid, files).catch(e => toast('Save failed: ' + e.message, 'err')), 200); };
+  const nf = () => new DOMException('Not found', 'NotFoundError');
+  const fileH = path => ({
+    kind: 'file', name: path.split('/').pop(),
+    async getFile() { return { text: async () => files[path] ?? '', size: (files[path] ?? '').length }; },
+    async createWritable() { let buf = ''; return { write: async x => { buf += x; }, close: async () => { files[path] = buf; save(); } }; },
+  });
+  const dirH = pre => ({
+    kind: 'directory', name: pre ? pre.slice(0, -1).split('/').pop() : 'Browser storage', vfs: true, files,
+    async queryPermission() { return 'granted'; }, async requestPermission() { return 'granted'; },
+    async getDirectoryHandle(n, o) { const k = pre + n + '/'; if (!(k in files) && !Object.keys(files).some(x => x.startsWith(k))) { if (!o?.create) throw nf(); files[k] = null; save(); } return dirH(k); },
+    async getFileHandle(n, o) { const k = pre + n; if (!(k in files) || files[k] === null) { if (!o?.create) throw nf(); files[k] = ''; save(); } return fileH(k); },
+    async *entries() {
+      const seen = new Set();
+      for (const k of Object.keys(files).sort()) {
+        if (!k.startsWith(pre) || k === pre) continue;
+        const rest = k.slice(pre.length), i = rest.indexOf('/');
+        const name = i < 0 ? rest : rest.slice(0, i); if (!name || seen.has(name)) continue; seen.add(name);
+        yield [name, i < 0 ? fileH(k) : dirH(pre + name + '/')];
+      }
+    },
+  });
+  return dirH('');
+}
+async function useBrowserStorage(p) {
+  const hd = await makeVfs(p.id); handles.set(p.id, hd); p.folder = '(browser storage)'; p.vfs = true; touch(p);
+  toast('Files are kept in this browser. Use "Download ZIP" to get them.'); writeSkillsIndex(p);
+}
+// Store-only ZIP writer (no compression).
+function makeZip(files) {
+  const enc = new TextEncoder(), crcT = [];
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; }
+  const crc = b => { let c = 0xFFFFFFFF; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const parts = [], central = []; let off = 0;
+  for (const [path, text] of Object.entries(files)) {
+    if (text === null) continue;
+    const name = enc.encode(path), data = enc.encode(text), c = crc(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint32(14, c, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true);
+    parts.push(lh, name, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint32(16, c, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+    central.push(ch, name); off += 30 + name.length + data.length;
+  }
+  const size = central.reduce((a, x) => a + x.byteLength, 0), n = central.length / 2;
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, n, true); end.setUint16(10, n, true); end.setUint32(12, size, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
 }
 function splitPath(path) {
   const parts = String(path || '').replace(/\\/g, '/').split('/').filter(x => x && x !== '.');
@@ -930,17 +1043,33 @@ function renderTopbar() {
 }
 
 /* ----- canvas ----- */
+let zoom = 1;
+const fitPending = new Set();
+function fitZoom(p) {
+  const wrap = $('#canvasWrap'), mx = Math.max(...p.blocks.map(b => b.x + BW)) + 30, my = Math.max(...p.blocks.map(b => b.y + BH)) + 60;
+  return clamp(Math.min(wrap.clientWidth / mx, wrap.clientHeight / my, 1), 0.3, 1);
+}
+function applyZoom(w, hh) {
+  w = w || parseFloat($('#canvas').style.width); hh = hh || parseFloat($('#canvas').style.height);
+  $('#canvas').style.transform = `scale(${zoom})`;
+  $('#sizer').style.width = w * zoom + 'px'; $('#sizer').style.height = hh * zoom + 'px';
+  $('#zoomFit').textContent = Math.round(zoom * 100) + '%';
+}
+function setZoom(z) { zoom = clamp(z, 0.3, 2); applyZoom(); }
 function renderCanvas() {
   const p = cur(); const wrap = $('#blocks'); wrap.replaceChildren(); if (!p) return;
   const w = Math.max(1600, ...p.blocks.map(b => b.x + BW + 300)), hh = Math.max(1000, ...p.blocks.map(b => b.y + BH + 300));
   $('#canvas').style.width = w + 'px'; $('#canvas').style.height = hh + 'px';
+  if (fitPending.has(p.id)) { fitPending.delete(p.id); zoom = fitZoom(p); }
+  applyZoom(w, hh);
   $('#links').setAttribute('width', w); $('#links').setAttribute('height', hh);
   for (const b of p.blocks) wrap.append(blockEl(p, b));
   drawLinks();
 }
 function ringColor(pct) { return pct < 0.6 ? 'var(--ok)' : pct < 0.85 ? 'var(--warn)' : 'var(--bad)'; }
 function blockEl(p, b) {
-  const r = rt(p), used = blockUsed(b), lim = b.limit.value, pct = lim > 0 ? clamp(used / lim, 0, 1) : 0, C = 94.25;
+  const r = rt(p), used = blockUsed(b), lim = b.limit.value, C = 94.25;
+  const pct = Math.max(lim > 0 ? clamp(used / lim, 0, 1) : 0, planPct(b.provider));
   const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   ring.setAttribute('class', 'ring'); ring.setAttribute('viewBox', '0 0 36 36');
   ring.innerHTML = `<circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" cx="18" cy="18" r="15" stroke="${ringColor(pct)}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/>`;
@@ -951,17 +1080,28 @@ function blockEl(p, b) {
   },
     h('div', { class: 'bhead' }, h('span', { class: 'role' }, b.role), h('span', { class: 'bname', title: b.name }, b.name)),
     h('div', { class: 'bmodel', title: `${PROVIDERS[b.provider]?.label || b.provider} · ${b.model}` }, b.model),
-    h('div', { class: 'busage' }, ring, h('div', {},
+    h('div', { class: 'busage' }, ring, h('div', { style: 'min-width:0;flex:1' },
       h('div', { class: 'ut' }, lim > 0 ? `${b.limit.unit === 'usd' ? fmtUsd(used) : fmtTok(used)} / ${fmtAmount(lim, b.limit.unit)}` : fmtAmount(used, b.limit.unit)),
-      h('div', { class: 'cd', 'data-prov': b.provider }, cdText(b.provider)))),
+      h('div', { class: 'pl cdb', 'data-prov': b.provider, title: 'Provider plan (Settings). All blocks and projects share it.' }, cdShort(b.provider)))),
     h('div', { class: 'port', title: 'Drag to another block to draw a link', onpointerdown: e => startLinkDrag(e, p, b) }),
     inbox ? h('span', { class: 'badge', title: 'Messages waiting' }, inbox) : null);
   return el;
 }
-function cdText(prov) {
+function planPct(prov) { const pl = settings.plans[prov]; if (!pl || !(pl.value > 0)) return 0; const u = provUsage(prov); return clamp((pl.unit === 'usd' ? u.usd : u.tok) / pl.value, 0, 1); }
+function planUsedText(prov) {
+  const pl = settings.plans[prov], u = provUsage(prov);
+  return pl.value > 0 ? `${pl.unit === 'usd' ? fmtUsd(u.usd) : fmtTok(u.tok)} / ${fmtAmount(pl.value, pl.unit)}` : `${fmtTok(u.tok)} tok · ${fmtUsd(u.usd)}`;
+}
+function cdShort(prov) {
   const plan = settings.plans[prov], pb = periodBounds(plan);
-  if (!pb) return PROVIDERS[prov]?.label || prov;
-  return `${plan.period} · resets in ${fmtDur(pb.e - Date.now())}`;
+  const head = plan.value > 0 ? 'Plan ' + planUsedText(prov).replace(' / ', '/') : PROVIDERS[prov]?.label || prov;
+  return pb ? `${head}\n${plan.period} · resets in ${fmtDur(pb.e - Date.now())}` : head;
+}
+function cdText(prov) {
+  const plan = settings.plans[prov], pb = periodBounds(plan), label = PROVIDERS[prov]?.label || prov;
+  const head = plan.value > 0 ? `${label} plan ${planUsedText(prov)}` : label;
+  if (!pb) return plan.value > 0 ? `${head} · ${plan.period}` : head;
+  return `${head} · ${plan.period} · resets in ${fmtDur(pb.e - Date.now())}`;
 }
 function pathD(p, kind, a, b) {
   if (kind === 'pc') {
@@ -1015,7 +1155,7 @@ function startDrag(e, p, b) {
   const mv = ev => {
     const dx = ev.clientX - sx, dy = ev.clientY - sy; if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
     moved = true; el.style.cursor = 'grabbing';
-    b.x = Math.max(0, Math.round(ox + dx)); b.y = Math.max(0, Math.round(oy + dy));
+    b.x = Math.max(0, Math.round(ox + dx / zoom)); b.y = Math.max(0, Math.round(oy + dy / zoom));
     el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; drawLinks();
   };
   const up = () => {
@@ -1031,7 +1171,7 @@ function startLinkDrag(e, p, b) {
   const svg = $('#links'), rect = $('#canvas').getBoundingClientRect();
   const line = document.createElementNS('http://www.w3.org/2000/svg', 'path'); line.setAttribute('class', 'tmp'); svg.append(line);
   const x0 = b.x + BW, y0 = b.y + BH / 2; dragging = true;
-  const mv = ev => line.setAttribute('d', `M${x0},${y0} L${ev.clientX - rect.left},${ev.clientY - rect.top}`);
+  const mv = ev => line.setAttribute('d', `M${x0},${y0} L${(ev.clientX - rect.left) / zoom},${(ev.clientY - rect.top) / zoom}`);
   const up = ev => {
     document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); line.remove(); dragging = false;
     const tgt = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.block');
@@ -1058,7 +1198,7 @@ function renderPanel() {
   const prov = h('select', { onchange: upd(t => { b.provider = t.value; b.model = PROVIDERS[t.value].models[0]; }, true) },
     ...Object.entries(PROVIDERS).map(([k, v]) => h('option', { value: k, selected: k === b.provider }, v.label)));
   const dl = h('datalist', { id: 'models-dl' }, ...(PROVIDERS[b.provider]?.models || []).map(m => h('option', { value: m })));
-  const model = h('input', { value: b.model, list: 'models-dl', onchange: upd(t => { b.model = t.value.trim() || b.model; }) });
+  const model = h('input', { value: b.model, list: 'models-dl', oninput: upd(t => { if (t.value.trim()) b.model = t.value.trim(); }) });
   model.setAttribute('list', 'models-dl');
   const others = p.blocks.filter(x => x.id !== b.id && !descendants(p, b).includes(x));
   const parentSel = h('select', { onchange: upd(t => { b.parent = t.value || null; p.links = p.links.filter(l => !((l.a === b.id && l.b === b.parent) || (l.b === b.id && l.a === b.parent))); }, true) },
@@ -1069,7 +1209,7 @@ function renderPanel() {
     h('div', { class: 'row' }, h('strong', { style: 'font-size:15px' }, b.name), h('button', { class: 'ghost', style: 'flex:none', title: 'Close', onclick: () => select(p, null) }, '×')),
     h('div', { class: 'row' },
       h('div', {}, h('label', {}, 'Name'), h('input', { value: b.name, onchange: upd(t => { b.name = uniqueName(p, t.value, b.id); t.value = b.name; }) })),
-      h('div', {}, h('label', {}, 'Role'), h('input', { value: b.role, list: 'roles-dl', onchange: upd(t => { b.role = t.value.trim() || 'Worker'; }) }))),
+      h('div', {}, h('label', {}, 'Role'), h('input', { value: b.role, list: 'roles-dl', oninput: upd(t => { b.role = t.value.trim() || 'Worker'; }) }))),
     h('datalist', { id: 'roles-dl' }, ...Object.keys(PROMPTS).map(r => h('option', { value: r }))),
     h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Provider'), prov), h('div', {}, h('label', {}, 'Model'), model, dl)),
     h('label', {}, 'Parent'), parentSel,
@@ -1077,7 +1217,7 @@ function renderPanel() {
     h('textarea', { rows: 6, value: b.prompt, oninput: upd(t => { b.prompt = t.value; }) }),
     h('label', {}, 'Usage limit for this block (0 = no limit)'),
     h('div', { class: 'row' },
-      h('input', { type: 'number', min: 0, step: 'any', value: b.limit.value, onchange: upd(t => { b.limit.value = Math.max(0, +t.value || 0); }) }),
+      h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: b.limit.value, oninput: upd(t => { b.limit.value = Math.max(0, +t.value || 0); }) }),
       h('select', { onchange: upd(t => { b.limit.unit = t.value; }) }, h('option', { value: 'tok', selected: b.limit.unit === 'tok' }, 'tokens'), h('option', { value: 'usd', selected: b.limit.unit === 'usd' }, 'USD'))),
     h('h3', {}, 'Skills'),
     skills.length ? h('div', { class: 'chips' }, ...skills.map(s => h('label', { class: 'chip', style: 'margin:0;color:inherit', title: s.desc },
@@ -1103,9 +1243,10 @@ function renderPanelUsage() {
     h('span', {}, 'Output'), h('span', {}, fmtTok(b.usage.out) + ' tok'),
     h('span', {}, 'Cost'), h('span', {}, fmtUsd(b.usage.usd)),
     h('span', {}, 'Limit'), h('span', {}, b.limit.value > 0 ? fmtAmount(b.limit.value, b.limit.unit) : 'none'),
-    h('span', {}, PROVIDERS[b.provider]?.label + ' plan'), h('span', {}, plan.value > 0 ? `${plan.unit === 'usd' ? fmtUsd(u.usd) : fmtTok(u.tok)} / ${fmtAmount(plan.value, plan.unit)}` : `${fmtTok(u.tok)} tok · ${fmtUsd(u.usd)} (no limit)`),
-    h('span', {}, 'Reset'), h('span', { class: 'cd', 'data-prov': b.provider }, cdText(b.provider))));
+    h('span', {}, PROVIDERS[b.provider]?.label + ' plan'), h('span', { class: 'pu', 'data-prov': b.provider }, planUsedText(b.provider) + (plan.value > 0 ? '' : ' (no limit)')),
+    h('span', {}, 'Reset'), h('span', { class: 'rs', 'data-prov': b.provider }, resetText(b.provider))));
 }
+function resetText(prov) { const pb = periodBounds(settings.plans[prov]); return pb ? `in ${fmtDur(pb.e - Date.now())} (${new Date(pb.e).toLocaleString()})` : 'Set "Reset start" in Settings'; }
 function renderPanelLog() {
   const p = cur(), el = $('#pLog'); if (!p || !el) return; const b = blockById(p, selection.get(p.id)); if (!b) return;
   const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
@@ -1160,7 +1301,7 @@ function openProject(id) {
   if (!openTabs.includes(id)) openTabs.push(id);
   switchTab(id);
 }
-function switchTab(id) { activeId = id; saveTabs(); approvalKey = ''; renderAll(); }
+function switchTab(id) { if (id !== activeId && (innerWidth < 760 || innerHeight < 500)) fitPending.add(id); activeId = id; saveTabs(); approvalKey = ''; renderAll(); }
 function createProject() {
   const n = index.length + 1; const p = newProject(`Project ${n}`);
   projects.set(p.id, p); saveProject(p, true); openProject(p.id);
@@ -1176,7 +1317,7 @@ function closeTab(id) {
 function deleteProject(id) {
   const e = index.find(x => x.id === id); if (!e || !confirm(`Delete project "${e.name}"? This cannot be undone.`)) return;
   if (openTabs.includes(id)) closeTab(id);
-  projects.delete(id); RT.delete(id); LS.del('p.' + id); idb.del(id).catch(() => {}); handles.delete(id);
+  projects.delete(id); RT.delete(id); LS.del('p.' + id); idb.del(id).catch(() => {}); idb.del('vfs:' + id).catch(() => {}); handles.delete(id);
   index = index.filter(x => x.id !== id); saveIndex(); showProjects();
 }
 
@@ -1207,17 +1348,17 @@ function showProjects() {
 function showSettings() {
   const p = cur();
   const keyRow = k => h('div', {}, h('label', {}, PROVIDERS[k].label + ' API key'),
-    h('input', { type: 'password', value: settings.keys[k], placeholder: 'Not set', style: 'width:100%', autocomplete: 'off', onchange: e => { settings.keys[k] = e.target.value.trim(); saveSettings(); } }));
+    h('input', { type: 'password', value: settings.keys[k], placeholder: 'Not set', style: 'width:100%', autocomplete: 'off', oninput: e => { settings.keys[k] = e.target.value.trim(); saveSettings(); } }));
   const planRow = k => {
     const pl = settings.plans[k], u = provUsage(k);
-    const set = (f, v) => { pl[f] = v; saveSettings(); queueFrame(); dirtyAll = true; };
+    const set = (f, v) => { pl[f] = v; saveSettings(); liveRefresh(); };
     return [
-      h('span', {}, PROVIDERS[k].label),
-      h('input', { type: 'number', min: 0, step: 'any', value: pl.value, title: '0 = no limit', onchange: e => set('value', Math.max(0, +e.target.value || 0)) }),
+      h('span', { class: 'pname' }, PROVIDERS[k].label),
+      h('input', { type: 'number', min: 0, step: 'any', value: pl.value, title: '0 = no limit', inputmode: 'decimal', oninput: e => set('value', Math.max(0, +e.target.value || 0)) }),
       h('select', { onchange: e => set('unit', e.target.value) }, h('option', { value: 'tok', selected: pl.unit === 'tok' }, 'tokens'), h('option', { value: 'usd', selected: pl.unit === 'usd' }, 'USD')),
       h('select', { onchange: e => set('period', e.target.value) }, ...Object.keys(PERIODS).map(x => h('option', { value: x, selected: pl.period === x }, { '5h': '5 hours', '1d': '1 day', '7d': '7 days', '1M': '1 month' }[x]))),
-      h('input', { type: 'datetime-local', value: pl.start, onchange: e => set('start', e.target.value) }),
-      h('span', {}), h('span', { class: 'hint', style: 'grid-column:span 4' }, `Used in this period: ${fmtTok(u.tok)} tok · ${fmtUsd(u.usd)}`),
+      h('input', { type: 'datetime-local', value: pl.start, oninput: e => set('start', e.target.value), onchange: e => set('start', e.target.value) }),
+      h('span', { class: 'hint usage' }, 'Used in this period: ', h('span', { class: 'pu', 'data-prov': k }, planUsedText(k)), ' · ', h('span', { class: 'rs', 'data-prov': k }, resetText(k))),
     ];
   };
   const theme = h('select', { onchange: e => { settings.theme = e.target.value; saveSettings(); applyTheme(); } },
@@ -1230,19 +1371,37 @@ function showSettings() {
     h('div', { class: 'grid3', style: 'margin-top:6px' }, h('span', { class: 'h' }, 'Provider'), h('span', { class: 'h' }, 'Limit (0 = none)'), h('span', { class: 'h' }, 'Unit'), h('span', { class: 'h' }, 'Period'), h('span', { class: 'h' }, 'Reset start'),
       ...Object.keys(PROVIDERS).flatMap(planRow)),
     h('h4', {}, 'Project folder (this project)'),
-    h('div', { class: 'row' }, h('span', {}, p.folder ? '📁 ' + p.folder : h('span', { class: 'hint' }, 'No folder selected.')),
-      h('button', { style: 'flex:none', onclick: async () => { await pickFolder(p); showSettings(); } }, 'Select folder…'),
-      h('button', { style: 'flex:none', disabled: !p.folder, onclick: () => saveLogs(p) }, 'Save logs to .composer/logs/')),
+    h('div', { class: 'hint' }, window.showDirectoryPicker ? 'Select a folder on this computer, or keep the files in this browser.' : 'This browser cannot open a folder (for example on a phone). Keep the files in this browser and download them as a ZIP file.'),
+    h('div', { style: 'margin:6px 0' }, p.folder ? '📁 ' + p.folder : h('span', { class: 'hint' }, 'No folder selected.')),
+    h('div', { class: 'row', style: 'flex-wrap:wrap;justify-content:flex-start' },
+      window.showDirectoryPicker ? h('button', { style: 'flex:none', onclick: async () => { await pickFolder(p); showSettings(); } }, 'Select folder…') : null,
+      h('button', { style: 'flex:none', disabled: !!p.vfs, onclick: async () => { await useBrowserStorage(p); showSettings(); } }, 'Use browser storage'),
+      h('button', { style: 'flex:none', disabled: !p.vfs, onclick: () => downloadZip(p) }, 'Download ZIP'),
+      h('button', { style: 'flex:none', disabled: !p.folder, onclick: () => saveLogs(p) }, 'Save logs')),
     h('h4', {}, 'Local helper'), h('div', { class: 'hint' }, 'Optional. The helper script gives agents a shell (run_shell). It is not part of version 1.'),
     h('div', { class: 'row' },
-      h('div', {}, h('label', {}, 'Address'), h('input', { value: settings.helper.url, onchange: e => { settings.helper.url = e.target.value.trim(); saveSettings(); } })),
-      h('div', {}, h('label', {}, 'Token'), h('input', { type: 'password', value: settings.helper.token, onchange: e => { settings.helper.token = e.target.value.trim(); saveSettings(); } })),
+      h('div', {}, h('label', {}, 'Address'), h('input', { value: settings.helper.url, oninput: e => { settings.helper.url = e.target.value.trim(); saveSettings(); } })),
+      h('div', {}, h('label', {}, 'Token'), h('input', { type: 'password', value: settings.helper.token, oninput: e => { settings.helper.token = e.target.value.trim(); saveSettings(); } })),
       h('div', { style: 'flex:none;align-self:flex-end' }, h('button', { onclick: async () => { helperState.textContent = 'Checking…'; helperState.textContent = (await pingHelper()) ? ' Helper responds.' : ' No response.'; } }, 'Test'), helperState)),
     h('h4', {}, 'Theme'), theme,
     h('h4', {}, 'Export and import'),
     h('div', { class: 'row', style: 'justify-content:flex-start' },
       h('button', { style: 'flex:none', onclick: () => exportProject(p) }, 'Export this project'),
       h('button', { style: 'flex:none', onclick: () => $('#importFile').click() }, 'Import project…')));
+}
+function downloadZip(p) {
+  const hd = handles.get(p.id); if (!hd?.vfs) return;
+  const a = h('a', { href: URL.createObjectURL(makeZip(hd.files)), download: slug(p.name) + '-files.zip' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+// Update every view that shows settings or usage, at once.
+function liveRefresh() {
+  dirtyAll = false; renderCanvas(); renderPanelLive(); renderTopbar(); renderTabs(); tickTexts();
+}
+function tickTexts() {
+  for (const el of document.querySelectorAll('.cd[data-prov]')) el.textContent = cdText(el.dataset.prov);
+  for (const el of document.querySelectorAll('.cdb[data-prov]')) el.textContent = cdShort(el.dataset.prov);
+  for (const el of document.querySelectorAll('.pu[data-prov]')) el.textContent = planUsedText(el.dataset.prov);
+  for (const el of document.querySelectorAll('.rs[data-prov]')) el.textContent = resetText(el.dataset.prov);
 }
 async function saveLogs(p) {
   const ok = await ensurePerm(p, true); if (!ok) return toast('No access to the project folder.', 'err');
@@ -1270,7 +1429,7 @@ $('#importFile').addEventListener('change', async e => {
 function showSkills(selId) {
   let sel = skills.find(s => s.id === selId) || skills[0];
   const p = cur();
-  const save = () => { saveSkills(); for (const pr of projects.values()) writeSkillsIndex(pr); };
+  const save = () => { saveSkills(); for (const pr of projects.values()) writeSkillsIndex(pr); renderPanel(); };
   const editor = sel ? h('div', {},
     h('label', {}, 'Name'), h('input', { value: sel.name, style: 'width:100%', onchange: e => { sel.name = e.target.value.trim() || sel.name; save(); showSkills(sel.id); } }),
     h('label', {}, 'One-line description (the Organizer reads this)'), h('input', { value: sel.desc, style: 'width:100%', onchange: e => { sel.desc = e.target.value.trim(); save(); showSkills(sel.id); } }),
@@ -1312,11 +1471,25 @@ window.addEventListener('beforeunload', e => {
   for (const p of projects.values()) saveProject(p, true);
   if ([...projects.values()].some(isActive)) { e.preventDefault(); e.returnValue = ''; }
 });
-setInterval(() => { for (const el of document.querySelectorAll('.cd[data-prov]')) el.textContent = cdText(el.dataset.prov); }, 1000);
+let lastPeriods = '';
+setInterval(() => {
+  tickTexts();
+  // When a plan period ends, usage resets: redraw the rings.
+  const key = Object.keys(PROVIDERS).map(k => provUsage(k).start).join();
+  if (key !== lastPeriods) { if (lastPeriods) { saveSettings(); liveRefresh(); } lastPeriods = key; }
+}, 1000);
+$('#zoomIn').onclick = () => setZoom(zoom * 1.2);
+$('#zoomOut').onclick = () => setZoom(zoom / 1.2);
+$('#zoomFit').onclick = () => { const p = cur(); setZoom(zoom < 0.999 && Math.abs(zoom - fitZoom(p)) < 0.01 ? 1 : fitZoom(p)); };
+$('#canvasWrap').addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+let lastNarrow = null;
+window.addEventListener('resize', () => { const n = innerWidth < 760 || innerHeight < 500; if (n !== lastNarrow && cur()) { lastNarrow = n; setZoom(n ? fitZoom(cur()) : 1); } });
 
 /* ================= Start ================= */
 (function init() {
-  if (!window.showDirectoryPicker) setTimeout(() => toast('Use Chrome or Edge. This browser has no File System Access API, so agents get no file tools.', 'err'), 500);
+  lastNarrow = innerWidth < 760 || innerHeight < 500;
+  if (lastNarrow) for (const id of openTabs) fitPending.add(id);
+  if (!window.showDirectoryPicker && !LS.get('fsHint', false)) { LS.set('fsHint', true); setTimeout(() => toast('This browser cannot open a folder. In Settings, use "Browser storage" for agent files.'), 800); }
   openTabs = openTabs.filter(id => index.some(e => e.id === id) && loadProject(id));
   if (!openTabs.length) {
     if (index.length) openProject(index[0].id); else createProject();
