@@ -1,0 +1,286 @@
+# AI Composer: Design
+
+Status: draft for review. No app code yet.
+
+This document uses ASD-STE100 Simplified Technical English.
+
+## 1. Purpose
+
+AI Composer lets you set up a team of AI agents for a project. You give tasks to the agents. You set the links between them. You see their work in a simple visual view, and you control them while they work.
+
+AI Composer is not an AI app. It only connects AI models and shows what they do.
+
+## 2. Basic rules
+
+- The app is one HTML file. It has no build step and no server.
+- One user only. No login.
+- Keep it light and fast. Use no frameworks. Use plain JavaScript, CSS, and SVG.
+- Use a simple and modern look. Use a light theme and a dark theme.
+- Use Chrome or Edge. The File System Access API is necessary (see section 9).
+
+## 3. Providers and models
+
+The app supports three providers:
+
+| Provider  | Example models                 |
+|-----------|--------------------------------|
+| Anthropic | Opus 5.5, Sonnet 5.5, Haiku 5.5 |
+| OpenAI    | (list from provider)           |
+| Gemini    | (list from provider)           |
+
+- The browser calls each API directly.
+- You enter the API keys in **Settings**.
+- The app keeps the keys in `localStorage`. Strong secrecy is not necessary.
+- The model list for each provider is in a small table in the code. You can also type a model ID.
+
+## 4. Agents (blocks)
+
+Each agent is a block on the canvas. Each block has:
+
+- Name
+- Role (for example: Organizer, Worker)
+- Provider and model (combobox; change it quickly)
+- System prompt (the task of the agent)
+- Skills (assigned by the Organizer, see section 10)
+- Usage limit (see section 8)
+
+Default team:
+
+```
+            Organizer
+     ┌──────────┼──────────┐
+ Researcher   Builder   Reviewer
+```
+
+- **Organizer:** Gets the main task from you. Divides it into parts. Sends the parts to workers. Collects the reports. Says "done" at the end.
+- **Researcher:** Finds and reads information. Writes short notes.
+- **Builder:** Writes code and files.
+- **Reviewer:** Examines the work and finds errors.
+
+### Layers
+
+The team is a tree. Each block can have child blocks. Example: 1 Organizer, 3 workers, 9 subworkers.
+
+### Links
+
+- A child sends its reports to its parent only. This is the default.
+- You can draw a link between two blocks. Then these two blocks can send messages to each other.
+- Without a link, a block cannot speak to a block that is not its parent or child.
+
+## 5. Run flow
+
+1. You type the main task and give it to the Organizer.
+2. The Organizer reads the memory summary (section 11).
+3. The Organizer assigns skills to all blocks below it.
+4. The Organizer sends tasks to its children. Each child can send tasks to its own children.
+5. Each block does its work and sends a report to its parent (or to a linked block).
+6. The loop continues until the Organizer sends "done".
+
+### Message format
+
+Agents use tool calls to send messages. Each agent gets these tools:
+
+| Tool            | Use                                       |
+|-----------------|-------------------------------------------|
+| `send_task`     | Send a task to a child or a linked block. |
+| `send_report`   | Send a report to the parent or a linked block. |
+| `done`          | Organizer only. Stop the run.             |
+| File and code tools | See section 9.                        |
+
+The app makes sure that a block uses only the links that it is permitted to use.
+
+### Control modes
+
+You select one mode in the top bar:
+
+- **Full control:** Each message stops before it goes. You read it. Then you approve, edit, or reject it.
+- **Auto:** Messages go without a stop.
+
+In both modes, you have **Pause**, **Resume**, and **Stop** buttons.
+
+## 6. Visual view
+
+- Blocks are on a canvas. You can drag them.
+- Arrows show the links. Parent-child links are solid. Links that you draw are dashed.
+- When a message moves on a link, the link becomes bright and a dot moves along the arrow. Tasks go down in one color. Reports go up in a different color.
+- A block that works now has a soft pulse.
+- When you click a block, a side panel opens. It shows:
+  - Provider and model (you can change them)
+  - System prompt (you can edit it)
+  - Skills
+  - Message log (all messages in and out)
+  - Usage
+
+## 7. Settings
+
+- API key for each provider.
+- Plan limits for each provider (section 8).
+- Project folder (section 9).
+- Helper address for the local helper (section 9).
+- Theme.
+- **Export** and **Import** of all setup as one JSON file (team, prompts, links, skills, settings).
+
+## 8. Usage and limits
+
+### Limits for each provider (in Settings)
+
+| Field       | Example                 |
+|-------------|-------------------------|
+| Limit       | 2,000,000 tokens or $20 |
+| Period      | 5h, 1 day, 1 month      |
+| Reset start | 2026-12-05 09:00        |
+
+The APIs do not give the time to reset. Thus, you set these values. The app calculates the next reset time from the start time and the period.
+
+### Limits for each block
+
+Each block can have its own limit (tokens or $). This stops a loop that does not end.
+
+### Display under each block
+
+- A ring that fills when the block uses tokens. It updates live.
+  - Green: below 60% of the limit.
+  - Yellow: 60% to 85%.
+  - Red: above 85%.
+- Text: used / limit (for example `120k / 500k tok`).
+- Text: the period and a live countdown to the reset (for example `5h · resets in 02:14:37`).
+
+When a block gets to its limit, the block stops and the app tells you.
+
+The app counts tokens from the API responses. It calculates cost from a small price table in the code.
+
+## 9. Files and code
+
+### A. Browser only (version 1)
+
+- **Files:** You select a project folder one time with the File System Access API. Agents can read, write, and list files in this folder only.
+- **JavaScript:** Runs in a sandbox (a Web Worker).
+- **Python:** Runs with Pyodide. The app loads Pyodide from a CDN only when an agent needs it.
+
+Tools for agents:
+
+| Tool         | Use                          |
+|--------------|------------------------------|
+| `read_file`  | Read a file in the folder.   |
+| `write_file` | Write a file in the folder.  |
+| `list_files` | List files in the folder.    |
+| `run_js`     | Run JavaScript in the sandbox. |
+| `run_python` | Run Python with Pyodide.     |
+
+### B. Local helper (later)
+
+A small script runs on your computer. It gives agents a real shell (for example npm, git, and tests). We write this script later. The app keeps the interface ready now.
+
+Interface:
+
+- The helper listens on `http://localhost:7777`.
+- `POST /run` with `{ "cmd": "...", "cwd": "..." }`
+- Response: `{ "code": 0, "stdout": "...", "stderr": "..." }`
+- A token in Settings protects the helper.
+
+Tool for agents: `run_shell`. The app shows this tool only when the helper responds.
+
+In full control mode, you must approve each `run_shell` command.
+
+## 10. Skills
+
+A skill is a short text that tells an agent how to do one type of work.
+
+### Skills menu
+
+- List all skills.
+- View a skill.
+- Add a skill.
+- Edit a skill.
+- Delete a skill.
+
+The app keeps skills in `localStorage`. It also writes them to the project folder (section 11).
+
+### Skill assignment
+
+1. At the start of each project, the Organizer reads the skill list (names and one-line descriptions only).
+2. The Organizer assigns skills to all blocks below it. In this step it only assigns skills. It does not give tasks.
+3. The app writes the skills of each agent to `.composer/agents/<name>.md`.
+4. Each agent gets only its skills in its context.
+
+## 11. Memory
+
+The memory is a folder in the project folder:
+
+```
+.composer/
+  summary.md        Short summary. The Organizer reads this first.
+  skills.md         Skill index: name and one line for each skill.
+  done.md           Numbered items: what we did and why.
+  todo.md           Open items.
+  agents/<name>.md  Skills for each agent.
+```
+
+### Rules
+
+- **summary.md** is very short (approximately 200 words). It tells what is in each file, the current state, and where we stopped.
+- **done.md** uses short, clear items. Each item has a reason.
+  Example: `12. Added login form. Why: the user must sign in before upload.`
+- **todo.md** uses short items.
+
+### Read order
+
+1. The Organizer reads `summary.md` only.
+2. Then it reads only the parts that it needs (for example `done.md` items 5 to 10).
+3. Tool: `read_memory(file, from, to)` reads a range of items.
+
+### Updates
+
+The app updates the memory:
+
+- When you click **Update memory**.
+- Automatically at a milestone. A milestone is when the Organizer sends "done", or when it marks a todo item as complete.
+
+To use few tokens, an update reads only the changed parts. Examples:
+
+- "Examine only `done.md` items 5 to 10."
+- "Examine only skills X and Y."
+
+The app keeps a pointer to the last item that it updated. The update then starts from this pointer.
+
+## 12. Storage
+
+| Data                 | Location                       |
+|----------------------|--------------------------------|
+| Keys, settings       | `localStorage`                 |
+| Team, links, prompts | `localStorage` and JSON export |
+| Skills               | `localStorage` and `.composer/` |
+| Memory               | `.composer/` in project folder |
+| Message logs         | Memory only (lost on reload). Optional save to `.composer/logs/`. |
+
+## 13. Screen layout
+
+```
+┌────────────────────────────────────────────────────────────┐
+│ Top bar: Task input │ Mode: Full/Auto │ ▶ ⏸ ⏹ │ Skills │ ⚙ │
+├──────────────────────────────────────────┬─────────────────┤
+│                                          │                 │
+│               Canvas                     │  Side panel     │
+│        (blocks, arrows, animation)       │  (block detail) │
+│                                          │                 │
+├──────────────────────────────────────────┴─────────────────┤
+│ Approval bar (full control mode): message preview, ✓ ✎ ✗   │
+└────────────────────────────────────────────────────────────┘
+```
+
+## 14. Out of scope (version 1)
+
+- More than one user.
+- Strong security for keys.
+- Browsers other than Chrome and Edge.
+- The local helper script (interface only).
+
+## 15. Build order
+
+1. Canvas, blocks, links, drag. Save and load.
+2. Settings, providers, API calls.
+3. Run loop, tools, control modes.
+4. Animations, usage rings, countdowns.
+5. Files and code (folder, JS sandbox, Pyodide).
+6. Skills menu and assignment.
+7. Memory folder and updates.
