@@ -27,7 +27,7 @@ input,select,textarea{background:var(--card);border:1px solid var(--line);border
 input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 textarea{resize:vertical;width:100%}
 label{display:block;color:var(--mute);font-size:12px;margin:10px 0 3px}
-#app{display:grid;grid-template-rows:auto auto 1fr auto;height:100vh;height:100dvh}
+#app{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);overflow:hidden;height:100vh;height:100dvh}
 /* tabs */
 #tabs{display:flex;min-height:38px;align-items:center;gap:4px;padding:0 8px;border-bottom:1px solid var(--line);background:var(--soft);overflow:hidden}
 #tablist{display:flex;gap:4px;overflow-x:auto;min-width:0}
@@ -46,9 +46,17 @@ label{display:block;color:var(--mute);font-size:12px;margin:10px 0 3px}
 #runStatus{color:var(--mute);font-size:12px;min-width:70px}
 .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
 /* main */
-main{display:grid;grid-template-columns:1fr;min-height:0;position:relative}
-main.withpanel{grid-template-columns:1fr 360px}
-#canvasWrap{overflow:auto;position:relative;min-height:0;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px}
+main{display:flex;min-height:0;position:relative}
+#stage{position:relative;flex:1;min-width:0;display:flex}
+#projPanel{width:240px;flex:none;display:none;border-right:1px solid var(--line);background:var(--card);overflow:auto;padding:10px}
+main.withproj #projPanel{display:block}
+#projPanel .prow{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer}
+#projPanel .prow:hover{background:var(--soft)}
+#projPanel .prow.on{background:var(--soft);font-weight:600}
+#projPanel .prow .pn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#projPanel .prow button{border:none;background:none;padding:0 4px;color:var(--mute);visibility:hidden}
+#projPanel .prow:hover button,#projPanel .prow.on button{visibility:visible}
+#canvasWrap{flex:1;overflow:auto;position:relative;min-height:0;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px}
 #sizer{position:relative}
 #canvas{position:absolute;left:0;top:0;transform-origin:0 0}
 .zoombar{position:absolute;left:10px;bottom:10px;display:flex;gap:4px;z-index:3}
@@ -78,9 +86,33 @@ main.withpanel{grid-template-columns:1fr 360px}
 .pl{font-size:10px;line-height:1.3;color:var(--mute);font-variant-numeric:tabular-nums;white-space:pre;overflow:hidden;text-overflow:ellipsis}
 .cd{font-size:10px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
 .port{position:absolute;right:-7px;top:50%;width:13px;height:13px;border-radius:50%;background:var(--card);border:2px solid var(--accent);cursor:crosshair;transform:translateY(-50%)}
-.badge{position:absolute;top:-8px;right:10px;background:var(--task);color:#fff;border-radius:99px;font-size:10px;padding:0 6px}
+.badge{position:absolute;top:-8px;right:14px;background:var(--task);color:#fff;border-radius:99px;font-size:10px;padding:0 6px}
 /* panel */
-#panel{border-left:1px solid var(--line);background:var(--card);overflow:auto;padding:12px 14px;display:none}
+#panel{width:360px;flex:none;border-left:1px solid var(--line);background:var(--card);overflow:auto;padding:0 14px 12px;display:none}
+.stabs{position:sticky;top:0;background:var(--card);display:flex;gap:4px;align-items:center;padding:10px 0 8px;z-index:2;border-bottom:1px solid var(--line);margin-bottom:8px}
+.stabs button.t{border:none;background:none;padding:5px 9px;border-radius:8px;color:var(--mute);max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stabs button.t.on{background:var(--soft);color:var(--ink);font-weight:600}
+.cnt{display:inline-block;min-width:18px;padding:0 5px;border-radius:99px;background:var(--warn);color:#111;font-size:11px;font-weight:700;text-align:center;margin-left:4px}
+.act{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden}
+.act .ah{display:flex;gap:8px;align-items:center;padding:8px 10px;cursor:pointer;background:var(--soft)}
+.act .ah .w{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.act .ab{padding:10px}
+.act .q{white-space:pre-wrap;margin-bottom:8px}
+.opt{display:block;width:100%;text-align:left;margin:4px 0;padding:8px 10px}
+.opt.rec{border-color:var(--accent)}
+.opt .tag{font-size:10px;color:var(--accent);margin-left:6px}
+.team{font-size:12px;margin:6px 0}.team div{padding:2px 0}
+#tip{position:fixed;z-index:30;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:6px 9px;border-radius:8px;max-width:280px;display:none;box-shadow:var(--shadow)}
+.led{width:9px;height:9px;border-radius:50%;flex:none;background:var(--grey)}
+.led.run{background:var(--ok);animation:ledp 1s infinite}
+.led.wait{background:var(--warn)}.led.queue{background:var(--task)}.led.err{background:var(--bad)}.led.done{background:var(--ok)}
+@keyframes ledp{50%{opacity:.35}}
+.alert{position:absolute;top:-10px;left:-10px;width:24px;height:24px;border-radius:50%;background:var(--warn);color:#111;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid var(--card);cursor:pointer;animation:alertp 1.4s infinite;z-index:2}
+@keyframes alertp{50%{transform:scale(1.15)}}
+#blocks.arranging .block{transition:left .3s ease,top .3s ease}
+#actBtn.on{background:var(--warn);border-color:var(--warn);color:#111;font-weight:700}
+#task{resize:none;height:34px;line-height:1.35;padding:7px 8px;transition:height .15s}
+#task:focus{height:120px}
 main.withpanel #panel{display:block}
 #panel h3{margin:16px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
 .row{display:flex;gap:6px;align-items:center}
@@ -124,6 +156,7 @@ main.withpanel #panel{display:block}
 #toasts{position:fixed;right:14px;top:96px;display:flex;flex-direction:column;gap:6px;z-index:20}
 .toast{cursor:pointer;background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:10px;box-shadow:var(--shadow);max-width:380px}
 .toast.err{background:var(--bad);color:#fff}
+.toast.warn{background:var(--warn);color:#111}
 
 .only-m{display:none}
 @media (pointer:coarse){
@@ -141,8 +174,8 @@ main.withpanel #panel{display:block}
   .hide-m{display:none}
   .only-m{display:inline-block}
   input,select,textarea{font-size:16px}
-  main.withpanel{grid-template-columns:1fr}
-  #panel{position:fixed;left:0;right:0;bottom:0;height:62dvh;z-index:6;border-left:none;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.18);padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  #projPanel{position:fixed;left:0;top:0;bottom:0;width:min(300px,85vw);z-index:7;box-shadow:6px 0 24px rgba(0,0,0,.2)}
+  #panel{width:auto;position:fixed;left:0;right:0;bottom:0;height:62dvh;z-index:6;border-left:none;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.18);padding-bottom:calc(12px + env(safe-area-inset-bottom))}
   #approval{flex-wrap:wrap;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
   #approval>div:first-child{flex:1 1 100%;display:flex;gap:8px;align-items:baseline}
   #approval .who{padding-top:0}
@@ -156,7 +189,7 @@ main.withpanel #panel{display:block}
   .grid3 .usage{grid-column:1 / -1}
   .skills{grid-template-columns:1fr}
   .list>div{flex-wrap:wrap}
-  #toasts{left:10px;right:10px;top:calc(8px + env(safe-area-inset-top))}
+  #toasts{left:10px;right:10px;top:auto;bottom:calc(10px + env(safe-area-inset-bottom));z-index:40}
   .toast{max-width:none}
 }
 /* phone landscape: little height */
@@ -168,7 +201,8 @@ main.withpanel #panel{display:block}
   .sep{display:none}
   .hide-m{display:none}
   .only-m{display:inline-block}
-  main.withpanel{grid-template-columns:1fr}
+  #projPanel{position:fixed;left:0;top:0;bottom:0;width:min(280px,45vw);z-index:7;box-shadow:6px 0 24px rgba(0,0,0,.2)}
+  #task:focus{height:60px}
   #panel{position:fixed;right:0;top:0;bottom:0;left:auto;height:auto;width:min(380px,55vw);z-index:6;border-radius:0;box-shadow:-6px 0 24px rgba(0,0,0,.18);padding-right:calc(14px + env(safe-area-inset-right))}
   #approval textarea{height:44px}
   #approval .acts{flex-direction:row}
@@ -179,13 +213,13 @@ main.withpanel #panel{display:block}
 <body>
 <div id="app">
   <header id="tabs">
+    <button class="ghost" id="projToggle" title="Projects">☰</button>
     <div id="tablist"></div>
     <button class="ghost" id="newTab" title="New project">+</button>
     <span class="sp"></span>
-    <button class="ghost" id="projectsBtn">Projects</button>
   </header>
   <div id="topbar">
-    <input id="task" placeholder="Main task for the Organizer…">
+    <textarea id="task" rows="1" placeholder="Main task for the Organizer… (Ctrl+Enter to run)"></textarea>
     <select id="mode" title="Control mode">
       <option value="full">Full control</option>
       <option value="auto">Auto</option>
@@ -195,18 +229,23 @@ main.withpanel #panel{display:block}
     <button id="stopBtn" title="Stop">⏹</button>
     <span id="runStatus"></span>
     <span class="sep"></span>
+    <button id="actBtn" title="Questions and approvals">!<span id="actN"></span></button>
+    <button id="arrangeBtn" title="Arrange the blocks"><span class="hide-m">Arrange</span><span class="only-m">⊞</span></button>
     <button id="addBlockBtn" title="Add a child block to the selected block">+<span class="hide-m"> Block</span></button>
     <button id="memBtn" title="Update the memory in .composer/"><span class="hide-m">Update memory</span><span class="only-m">🧠</span></button>
     <button id="skillsBtn" title="Skills"><span class="hide-m">Skills</span><span class="only-m">★</span></button>
     <button id="settingsBtn" title="Settings">⚙</button>
   </div>
   <main id="main">
-    <div id="canvasWrap"><div id="sizer"><div id="canvas"><svg id="links"></svg><div id="blocks"></div></div></div></div>
-    <div class="zoombar"><button id="zoomOut" title="Zoom out">−</button><button id="zoomFit" class="zl" title="Fit to screen">100%</button><button id="zoomIn" title="Zoom in">+</button></div>
+    <aside id="projPanel"></aside>
+    <div id="stage">
+      <div id="canvasWrap"><div id="sizer"><div id="canvas"><svg id="links"></svg><div id="blocks"></div></div></div></div>
+      <div class="zoombar"><button id="zoomOut" title="Zoom out">−</button><button id="zoomFit" class="zl" title="Fit to screen">100%</button><button id="zoomIn" title="Zoom in">+</button></div>
+    </div>
     <aside id="panel"></aside>
   </main>
-  <footer id="approval"></footer>
 </div>
+<div id="tip"></div>
 <div id="modal"></div>
 <div id="toasts"></div>
 <input type="file" id="importFile" accept=".json,application/json" hidden>
@@ -226,11 +265,12 @@ const PRICES = {
 };
 const PERIODS = { '5h': 5 * 3600e3, '1d': 864e5, '7d': 7 * 864e5, '1M': 'month' };
 const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
-const BW = 184, BH = 100;
+const BW = 184, BH = 100, GRID = 22;
 const MAX_STEPS = 12;           // model calls in one block activation
-const MSG_TOOLS = new Set(['send_task', 'send_report', 'done']);
+const MSG_TOOLS = new Set(['send_task', 'send_report', 'done', 'ask_user']);
+const WORKER_MODEL = { anthropic: 'claude-sonnet-5-5', openai: 'gpt-6.2-sol', gemini: 'gemini-3.8-flash' };
 const PROMPTS = {
-  Organizer: 'Get the main task from the user. Divide it into small parts. Send each part to the correct worker with send_task. Collect the reports. When all parts are complete, call done with a short summary.',
+  Organizer: 'Get the main task from the user. Divide it into small parts. Send each part to the correct worker with send_task. Collect the reports. Keep the memory up to date (record_done, add_todo, complete_todo) at important points. When all parts are complete, call done with a short summary.',
   Researcher: 'Find and read information (files in the project folder and the data that you get). Write short, clear notes. Send them to your parent.',
   Builder: 'Write code and files in the project folder. Test JavaScript or Python with run_js or run_python when it helps. Report what you made.',
   Reviewer: 'Examine the work of the team (read the files). Find errors and risks. Report a short list of problems and fixes.',
@@ -312,17 +352,15 @@ const saveIndex = () => LS.set('projects', index);
 
 /* ================= Project model ================= */
 function mkBlock(name, role, x, y, parent, model, prompt) {
-  return { id: uid(), name, role, provider: providerOf(model), model, prompt: prompt || PROMPTS[role] || PROMPTS.Worker, skills: [], limit: { value: 500000, unit: 'tok' }, x, y, parent: parent || null, usage: { in: 0, out: 0, tok: 0, usd: 0 }, log: [] };
+  return { id: uid(), name, role, provider: providerOf(model), model, prompt: prompt || PROMPTS[role] || PROMPTS.Worker, skills: [], limit: { value: 500000, unit: 'tok' }, x, y, parent: parent || null, usage: { in: 0, out: 0, tok: 0, usd: 0 }, log: [], now: '' };
 }
 function providerOf(model) { for (const [k, v] of Object.entries(PROVIDERS)) if (v.models.includes(model)) return k; return model.startsWith('gpt') || /^o\d/.test(model) ? 'openai' : model.startsWith('gemini') ? 'gemini' : 'anthropic'; }
-function freshRun() { return { status: 'idle', error: '', inbox: {}, outbox: [], conv: {}, nudges: 0, rr: 0, started: 0, memDue: false }; }
+function freshRun() { return { status: 'idle', error: '', inbox: {}, outbox: [], conv: {}, nudges: 0, rr: 0, started: 0, memDue: false, questions: [], notes: {}, context: '', proposal: null, goal: '', kicked: false }; }
+function fixRun(p) { p.run = Object.assign(freshRun(), p.run || {}); for (const b of p.blocks) { b.now ||= ''; b.limit ||= { value: 500000, unit: 'tok' }; clampLimit(b); } return p; }
 function newProject(name) {
   const p = { id: uid(), name, v: 1, mode: 'full', task: '', blocks: [], links: [], folder: '', skillsAssigned: false, memPtr: 0, seq: 0, log: [], run: freshRun() };
-  const org = mkBlock('Organizer', 'Organizer', 420, 50, null, 'claude-opus-5-5');
-  p.blocks.push(org,
-    mkBlock('Researcher', 'Researcher', 150, 250, org.id, 'claude-sonnet-5-5'),
-    mkBlock('Builder', 'Builder', 420, 250, org.id, 'claude-sonnet-5-5'),
-    mkBlock('Reviewer', 'Reviewer', 690, 250, org.id, 'claude-sonnet-5-5'));
+  const org = mkBlock('Organizer', 'Organizer', 396, 44, null, 'claude-opus-5-5');
+  clampLimit(org); p.blocks.push(org);
   return p;
 }
 const blockById = (p, id) => p.blocks.find(b => b.id === id);
@@ -338,7 +376,7 @@ function loadProject(id) {
   const p = LS.get('p.' + id, null); if (!p) return null;
   const st = p.run?.status;
   if (st === 'running' || st === 'waiting') { p.run.status = 'paused'; }   // reload stops runs; continue with Resume
-  projects.set(id, p);
+  fixRun(p); projects.set(id, p);
   if (p.vfs) makeVfs(id).then(hd => handles.set(id, hd)).catch(() => {});
   else idb.get(id).then(hd => { if (hd) handles.set(id, hd); }).catch(() => {});
   return p;
@@ -386,6 +424,13 @@ function addUsage(p, b, u) {
   b.usage.in += u.in; b.usage.out += u.out; b.usage.tok += u.in + u.out; b.usage.usd += usd;
   const pu = provUsage(b.provider); pu.tok += u.in + u.out; pu.usd += usd; saveSettings();
   touch(p, b);
+}
+// A block limit can never be above the plan limit of its provider (same unit).
+function clampLimit(b) {
+  const pl = settings.plans[b.provider];
+  if (!pl || !(pl.value > 0) || pl.unit !== b.limit.unit) return false;
+  if (b.limit.value > 0 && b.limit.value <= pl.value) return false;
+  b.limit.value = pl.value; return true;
 }
 function blockUsed(b) { return b.limit.unit === 'usd' ? b.usage.usd : b.usage.tok; }
 function limitProblem(b) {
@@ -672,6 +717,10 @@ function toolsFor(p, b) {
   if (down.length) t.push({ name: 'send_task', description: 'Send a task to a child block or a linked block.', schema: S({ to: { type: 'string', enum: [...new Set(down)], description: 'Block name' }, text: { type: 'string', description: 'The task' } }) });
   if (up.length) t.push({ name: 'send_report', description: 'Send a report to your parent or a linked block.', schema: S({ to: { type: 'string', enum: [...new Set(up)], description: 'Block name' }, text: { type: 'string', description: 'The report' } }) });
   if (isRoot) t.push({ name: 'done', description: 'Stop the run. Use only when the main task is complete.', schema: S({ summary: { type: 'string', description: 'Short final summary for the user' } }) });
+  t.push({ name: 'ask_user', description: 'Ask the user a question when you cannot continue without a decision. Give at least one suggested answer. Put the best one first.', schema: S({ question: { type: 'string' }, options: { type: 'array', items: { type: 'string' }, description: 'Suggested answers, best first (at least 1)' } }) });
+  const below = isRoot ? descendants(p, b) : [];
+  if (isRoot && below.length && skills.length && !p.skillsAssigned) t.push({ name: 'assign_skills', description: 'Assign skills to the blocks below you. Do this one time, at the start.', schema: S({ assignments: { type: 'array', items: S({ agent: { type: 'string', enum: below.map(x => x.name) }, skills: { type: 'array', items: { type: 'string', enum: skills.map(x => x.name) } } }) } }) });
+  if (isRoot && below.length) t.push({ name: 'share_context', description: 'Give short background that all agents must know (goals, rules, file layout). It replaces the earlier context. Every agent sees it.', schema: S({ text: { type: 'string' } }) });
   if (hasFolder) {
     t.push({ name: 'read_file', description: 'Read a text file in the project folder.', schema: S({ path: { type: 'string', description: 'Relative path' } }) });
     t.push({ name: 'write_file', description: 'Write (create or replace) a text file in the project folder.', schema: S({ path: { type: 'string', description: 'Relative path' }, content: { type: 'string' } }) });
@@ -684,6 +733,7 @@ function toolsFor(p, b) {
     t.push({ name: 'read_memory', description: 'Read items from a memory file in .composer/. For done.md and todo.md, give a range of item numbers.', schema: S({ file: { type: 'string', enum: ['summary.md', 'done.md', 'todo.md', 'skills.md'] }, from: { type: 'integer' }, to: { type: 'integer' } }, ['file']) });
     t.push({ name: 'add_todo', description: 'Add an open item to .composer/todo.md.', schema: S({ text: { type: 'string' } }) });
     t.push({ name: 'complete_todo', description: 'Mark a todo item as complete (by number).', schema: S({ n: { type: 'integer' } }) });
+    t.push({ name: 'record_done', description: 'Add an item to .composer/done.md: what the team did and why. Use it when a report completes an important part.', schema: S({ text: { type: 'string' }, why: { type: 'string' } }) });
   }
   return t;
 }
@@ -704,8 +754,10 @@ function systemFor(p, b) {
     parent ? '- When your part is complete, send one report to your parent with send_report. Then stop.' : '',
     isRoot ? '- When the main task is complete, call done with a short final summary.' : '',
     handles.has(p.id) ? '- Files: use read_file, write_file and list_files. Paths are relative to the project folder.' : '- No project folder is selected, so you have no file tools.',
-    isRoot && handles.has(p.id) ? '- Memory: the memory summary is in your first message. Use read_memory to read only the parts that you need. Use add_todo and complete_todo for open items.' : '',
+    isRoot && handles.has(p.id) ? '- Memory: the memory summary is in your first message. Use read_memory to read only the parts that you need. When a report completes an important part, use record_done. Keep todo.md correct with add_todo and complete_todo.' : '',
+    '- If you need a decision from the user, use ask_user with suggested answers. Then continue with other work or stop your turn.',
   ];
+  if (!isRoot && p.run.context) L.push('', 'Team context (from the Organizer):', p.run.context);
   if (sk.length) L.push('', 'Your skills:', ...sk.map(s => `## ${s.name}\n${s.body}`));
   return L.filter(x => x !== '').join('\n').replace(/\nTeam:/, '\n\nTeam:').replace(/\nRules:/, '\n\nRules:');
 }
@@ -727,6 +779,40 @@ async function runTool(p, b, call) {
         if (rootOf(p)?.id !== b.id) return { err: true, text: 'Only the Organizer can call done.' };
         queueMsg(p, { id: uid(), from: b.id, to: 'user', kind: 'done', text: String(a.summary || 'Done.') });
         return { text: 'The run will stop.' };
+      }
+      case 'ask_user': {
+        const opts = (Array.isArray(a.options) ? a.options : []).map(String).filter(Boolean);
+        if (!opts.length) return { err: true, text: 'Give at least one suggested answer in options.' };
+        if (p.mode === 'auto') {
+          logTo(p, b, { dir: 'note', kind: 'note', text: `Question: ${a.question}\nAuto mode chose: ${opts[0]}` });
+          projLog(p, { from: b.name, to: 'You', kind: 'note', text: `Question (auto answer "${opts[0]}"): ${trunc(a.question, 300)}` });
+          return { text: `Auto mode: use the first suggestion: "${opts[0]}".` };
+        }
+        const q = { id: uid(), from: b.id, q: String(a.question || ''), options: opts, t: Date.now() };
+        p.run.questions.push(q); setNow(p, b, 'Waits for your answer: ' + firstSentence(q.q));
+        logTo(p, b, { dir: 'out', kind: 'question', peer: 'You', text: q.q + '\n' + opts.map((o, i) => `${i + 1}. ${o}`).join('\n') });
+        notifyAction(p, `${b.name} has a question.`);
+        return { text: 'The question is with the user. The answer comes later as a new message.' };
+      }
+      case 'assign_skills': {
+        const below = descendants(p, b); let n = 0;
+        for (const x of a.assignments || []) {
+          const tb = blockByName(p, x.agent); if (!tb || !below.includes(tb)) continue;
+          tb.skills = (x.skills || []).map(nm => skills.find(s => s.name.toLowerCase() === String(nm).toLowerCase())?.id).filter(Boolean); n++;
+          logTo(p, tb, { dir: 'in', kind: 'note', peer: b.name, text: 'Skills: ' + (tb.skills.map(id => skills.find(s => s.id === id).name).join(', ') || 'none') });
+        }
+        p.skillsAssigned = true; writeSkillsIndex(p); writeAgentSkills(p); touch(p);
+        return { text: `Skills assigned to ${n} blocks.` };
+      }
+      case 'share_context': {
+        p.run.context = trunc(String(a.text || ''), 4000);
+        projLog(p, { from: b.name, to: 'Team', kind: 'note', text: 'Context: ' + trunc(p.run.context, 500) });
+        return { text: 'All agents now see this context.' };
+      }
+      case 'record_done': {
+        const t = await readComposer(p, 'done.md'); const n = Math.max(0, ...memItems(t).map(i => i.n)) + 1;
+        await writeComposer(p, 'done.md', (t ? t.replace(/\n*$/, '\n') : '# Done\n\n') + `${n}. ${String(a.text || '').trim()} Why: ${String(a.why || '').trim()}\n`);
+        return { text: `Recorded done item ${n}.` };
       }
       case 'read_file': { const root = await needFolder(p); return { text: trunc(await fsRead(root, a.path), 60000) }; }
       case 'write_file': { const root = await needFolder(p); await fsWrite(root, a.path, String(a.content ?? '')); return { text: `Wrote ${a.path} (${String(a.content ?? '').length} chars).` }; }
@@ -774,11 +860,14 @@ async function needFolder(p) { const root = await ensurePerm(p, false); if (!roo
 function askShell(p, b, cmd, cwd) {
   return new Promise(res => {
     const r = rt(p); r.shell = { from: b.id, cmd, cwd, resolve: v => { r.shell = null; if (p.run.status === 'waiting') setStatus(p, 'running'); touch(p); res(v); } };
-    setStatus(p, 'waiting'); touch(p);
+    setStatus(p, 'waiting'); notifyAction(p, `${b.name} wants to run a shell command.`);
   });
 }
 
 /* ================= Messages ================= */
+function firstSentence(t) { const s = String(t || '').replace(/\s+/g, ' ').trim(); const m = s.match(/^.{1,140}?[.!?](\s|$)/); return m ? m[0].trim() : trunc(s, 120); }
+function setNow(p, b, text) { b.now = text; if (p.id === activeId) updateTip(b); }
+function notifyAction(p, msg, quiet) { touch(p); if (typeof onNewAction === 'function') onNewAction(p, msg, quiet); }
 function logTo(p, b, e) {
   e.t = Date.now(); b.log.push(e); if (b.log.length > 300) b.log.splice(0, b.log.length - 300);
   if (p.id === activeId && selection.get(p.id) === b.id) renderPanelLog();
@@ -790,34 +879,61 @@ function projLog(p, e) {
 const nameOf = (p, id) => id === 'user' ? 'You' : id === 'app' ? 'App' : (blockById(p, id)?.name || '?');
 function queueMsg(p, msg) {
   const from = blockById(p, msg.from);
+  if (from) setNow(p, from, msg.kind === 'done' ? 'Finished the main task.' : msg.kind === 'task' ? `Sent a task to ${nameOf(p, msg.to)}. Waits for the report.` : `Sent a report to ${nameOf(p, msg.to)}.`);
   if (from) logTo(p, from, { dir: 'out', kind: msg.kind, peer: nameOf(p, msg.to), text: msg.text });
-  if (p.mode === 'full') { p.run.outbox.push(msg); touch(p); } else dispatch(p, msg);
+  msg.t = Date.now();
+  if (p.mode === 'full') { p.run.outbox.push(msg); notifyAction(p, `${nameOf(p, msg.from)} wants to send a ${msg.kind}.`, true); } else dispatch(p, msg);
+}
+function answerQuestion(p, qid, text) {
+  const i = p.run.questions.findIndex(q => q.id === qid); if (i < 0) return;
+  const q = p.run.questions.splice(i, 1)[0]; const b = blockById(p, q.from);
+  projLog(p, { from: 'You', to: nameOf(p, q.from), kind: 'answer', text: `Q: ${trunc(q.q, 300)}\nA: ${text}` });
+  if (b) dispatch(p, { id: uid(), from: 'user', to: b.id, kind: 'answer', text: `Your question: ${q.q}\nAnswer: ${text}` });
+  wake(p); touch(p);
+}
+// A one-time note from the user to one agent. A busy agent gets it at its next step.
+function sendNote(p, b, text) {
+  text = String(text || '').trim(); if (!text) return;
+  logTo(p, b, { dir: 'in', kind: 'note', peer: 'You', text });
+  projLog(p, { from: 'You', to: b.name, kind: 'note', text });
+  if (rt(p).working === b.id || p.run.inbox[b.id]?.length) (p.run.notes[b.id] ||= []).push(text);
+  else { (p.run.inbox[b.id] ||= []).push({ id: uid(), from: 'user', to: b.id, kind: 'note', text }); wake(p); if (['paused', 'idle', 'done'].includes(p.run.status) && p.run.started) { if (p.run.status !== 'paused') p.run.nudges = 2; resume(p); } }
+  touch(p);
+}
+function updateGoal(p) {
+  const root = rootOf(p), task = p.task.trim(); if (!root || !task) return;
+  p.run.goal = task;
+  dispatch(p, { id: uid(), from: 'user', to: root.id, kind: 'task', front: true, text: `The user changed the main task.\nNew main task:\n${task}\n\nTell your team only the changes that they need.` });
+  toast('The new goal goes to the Organizer.'); wake(p); touch(p);
 }
 function dispatch(p, msg) {
   projLog(p, { from: nameOf(p, msg.from), to: nameOf(p, msg.to), kind: msg.kind, text: trunc(msg.text, 2000) });
   if (msg.kind === 'done') { animateMsg(p, msg.from, null, 'done'); finishRun(p, msg.text); return; }
   if (msg.from !== 'user' && msg.from !== 'app') animateMsg(p, msg.from, msg.to, msg.kind);
-  (p.run.inbox[msg.to] ||= []).push(msg);
+  if (msg.front) (p.run.inbox[msg.to] ||= []).unshift(msg); else (p.run.inbox[msg.to] ||= []).push(msg);
   const to = blockById(p, msg.to);
+  if (to && rt(p).working !== to.id) setNow(p, to, `Has a ${msg.kind} from ${nameOf(p, msg.from)}: ${firstSentence(msg.text)}`);
   if (to) logTo(p, to, { dir: 'in', kind: msg.kind, peer: nameOf(p, msg.from), text: msg.text });
   touch(p);
 }
 function fmtIncoming(p, m) {
-  if (m.from === 'user') return `[Main task from the user]\n${m.text}`;
+  if (m.from === 'user') return m.kind === 'task' ? `[Main task from the user]\n${m.text}` : m.kind === 'answer' ? `[Answer from the user]\n${m.text}` : `[Note from the user]\n${m.text}`;
   if (m.from === 'app') return `[Note from the app]\n${m.text}`;
   return `[${m.kind === 'task' ? 'Task' : 'Report'} from ${nameOf(p, m.from)}]\n${m.text}`;
 }
-function approve(p, edited) {
+function approve(p, edited, id) {
   const r = rt(p);
-  if (r.shell) { r.shell.resolve({ ok: true, cmd: edited ?? r.shell.cmd }); return; }
-  const msg = p.run.outbox.shift(); if (!msg) return;
+  if (r.shell && (!id || id === 'shell')) { r.shell.resolve({ ok: true, cmd: edited ?? r.shell.cmd }); return; }
+  const i = id ? p.run.outbox.findIndex(m => m.id === id) : 0; if (i < 0) return;
+  const msg = p.run.outbox.splice(i, 1)[0]; if (!msg) return;
   if (edited != null && edited !== msg.text) { msg.text = edited; msg.edited = true; }
   dispatch(p, msg); wake(p); touch(p);
 }
-function reject(p) {
+function reject(p, id) {
   const r = rt(p);
-  if (r.shell) { r.shell.resolve({ ok: false }); return; }
-  const msg = p.run.outbox.shift(); if (!msg) return;
+  if (r.shell && (!id || id === 'shell')) { r.shell.resolve({ ok: false }); return; }
+  const i = id ? p.run.outbox.findIndex(m => m.id === id) : 0; if (i < 0) return;
+  const msg = p.run.outbox.splice(i, 1)[0]; if (!msg) return;
   const from = blockById(p, msg.from);
   projLog(p, { from: 'You', to: nameOf(p, msg.from), kind: 'note', text: 'Rejected: ' + trunc(msg.text, 300) });
   if (from) (p.run.inbox[from.id] ||= []).push({ id: uid(), from: 'app', to: from.id, kind: 'note', text: msg.kind === 'done' ? 'The user rejected "done". The work is not complete. Continue.' : `The user rejected your ${msg.kind} to ${nameOf(p, msg.to)}:\n"${trunc(msg.text, 300)}"\nChange your approach.` });
@@ -835,36 +951,137 @@ const hasWork = p => p.run.outbox.length > 0 || Object.values(p.run.inbox).some(
 async function startRun(p) {
   const hd = handles.get(p.id);
   const permP = hd ? ensurePerm(p, true) : null;     // ask now, in the click
+  if (isActive(p) && p.run.kicked && p.task.trim() && p.task.trim() !== p.run.goal) return updateGoal(p);
   if (isActive(p)) return;
-  if (['paused', 'error'].includes(p.run.status) && (hasWork(p) || p.run.memDue)) { await permP; return resume(p); }
+  if (['paused', 'error'].includes(p.run.status) && (hasWork(p) || p.run.memDue || p.run.questions.length || p.run.proposal || !p.run.kicked && p.run.started)) { await permP; return resume(p); }
   const task = p.task.trim(); if (!task) { toast('Type the main task first.'); $('#task').focus(); return; }
   const root = rootOf(p); if (!root) return toast('The team has no Organizer.', 'err');
   if (hd && !(await permP)) toast('No access to the project folder. The agents have no file tools in this run.', 'err');
-  p.run = freshRun(); p.run.started = Date.now();
-  for (const b of p.blocks) { b.usage = { in: 0, out: 0, tok: 0, usd: 0 }; }
+  p.run = freshRun(); p.run.started = Date.now(); p.run.goal = task;
+  for (const b of p.blocks) { b.usage = { in: 0, out: 0, tok: 0, usd: 0 }; b.now = ''; }
   const r = rt(p); r.ctrl = new AbortController(); r.helper = await pingHelper();
   setStatus(p, 'running', '');
   projLog(p, { from: 'You', to: root.name, kind: 'task', text: task });
-  try {
-    const summary = await readComposer(p, 'summary.md');
-    if (skills.length && !p.skillsAssigned) await assignSkills(p, r.ctrl.signal);
-    dispatch(p, { id: uid(), from: 'user', to: root.id, kind: 'task', text: task + (summary ? `\n\n[Memory summary from .composer/summary.md]\n${summary}` : '\n\n(No memory summary yet. This is a new project.)') });
-  } catch (e) { if (e.name !== 'AbortError') { setStatus(p, 'error', e.message); toast(`${p.name}: ${e.message}`, 'err'); } return; }
+  if (p.blocks.length === 1) {
+    try { await proposeTeam(p); } catch (e) { if (e.name !== 'AbortError') { setStatus(p, 'error', e.message); toast(`${p.name}: ${e.message}`, 'err'); } return; }
+    if (p.run.proposal) {
+      if (p.mode === 'auto') buildTeam(p);
+      else { setStatus(p, 'waiting'); notifyAction(p, 'The Organizer proposes a team.'); return; }
+    }
+  }
+  return kickoff(p);
+}
+// First message to the Organizer: one turn sets up files, skills, context, and tasks.
+async function kickoff(p) {
+  const root = rootOf(p), r = rt(p), below = descendants(p, root);
+  if (!r.ctrl || r.ctrl.signal.aborted) r.ctrl = new AbortController();
+  p.run.kicked = true; p.run.proposal = null; setStatus(p, 'running', '');
+  const summary = await readComposer(p, 'summary.md');
+  const steps = [];
+  if (handles.has(p.id)) steps.push('Write the starting files that the team needs (write_file), only if they help.');
+  if (below.length && skills.length && !p.skillsAssigned) steps.push(`Assign skills to the blocks below you (assign_skills). Skills: ${skills.map(s => `${s.name} (${s.desc})`).join('; ')}.`);
+  if (below.length) steps.push('Give the short background that all agents must know (share_context). Do not repeat it in the tasks.', 'Send a short task to each child that has work now (send_task).');
+  const kick = steps.length ? `\n\n[Start of the run] Do these steps in this turn. Use few tokens: short texts, no repeated information.\n${steps.map((x, i) => `${i + 1}. ${x}`).join('\n')}` : '';
+  dispatch(p, { id: uid(), from: 'user', to: root.id, kind: 'task', text: p.run.goal + (summary ? `\n\n[Memory summary from .composer/summary.md]\n${summary}` : '') + kick });
   runLoop(p);
 }
 function resume(p) {
   if (isActive(p)) return;
   const r = rt(p); r.ctrl = new AbortController();
+  if (p.run.proposal) { setStatus(p, 'waiting', ''); return; }
+  if (!p.run.kicked) return kickoff(p);
   setStatus(p, 'running', ''); runLoop(p);
+}
+async function proposeTeam(p, feedback) {
+  const root = rootOf(p), r = rt(p);
+  const lim = limitProblem(root); if (lim) throw new Error(lim);
+  const avail = Object.keys(PROVIDERS).filter(k => settings.keys[k]);
+  const models = (avail.length ? avail : [root.provider]).flatMap(k => PROVIDERS[k].models);
+  const tool = { name: 'propose_team', description: 'Propose the team of agents below you.', schema: S({
+    reason: { type: 'string', description: 'One or two sentences: why this team.' },
+    agents: { type: 'array', items: S({ name: { type: 'string' }, role: { type: 'string' }, parent: { type: 'string', description: `"${root.name}" or the name of another proposed agent` }, prompt: { type: 'string', description: 'The task of the agent, 1 to 3 short sentences' }, model: { type: 'string', enum: models } }, ['name', 'role', 'parent', 'prompt']) },
+    links: { type: 'array', description: 'Optional. Extra links between agents that must talk directly.', items: S({ a: { type: 'string' }, b: { type: 'string' } }) },
+  }, ['reason', 'agents']) };
+  const sys = `You are "${root.name}", the Organizer of a team of AI agents in AI Composer. You plan the team. You do not do the task now.`;
+  const prompt = `Main task:\n${p.run.goal || p.task}\n\nPropose a small team of agents below you for this task (usually 2 to 6). Add layers only when they help. Keep the prompts short. Use cheaper models for simple work.` +
+    (feedback ? `\n\nThe user wants changes to your last proposal:\n${feedback}\n\nLast proposal:\n${JSON.stringify(p.run.lastProposal)}` : '') + '\n\nCall propose_team one time.';
+  r.working = root.id; setNow(p, root, 'Plans a team for the task.'); touch(p, root);
+  try {
+    const res = await callModel(root, sys, [{ role: 'user', content: [{ type: 'text', text: prompt }] }], [tool], r.ctrl?.signal);
+    addUsage(p, root, res.usage);
+    let prop = res.message.content.find(c => c.type === 'tool_use' && c.name === 'propose_team')?.input;
+    if (!prop) { try { prop = parseJsonLoose(res.message.content.map(c => c.text || '').join('')); } catch { prop = null; } }
+    const agents = (prop?.agents || []).filter(a => a && a.name).slice(0, 20);
+    if (!agents.length) { toast('The Organizer proposed no team. It works alone.'); p.run.proposal = null; return; }
+    p.run.proposal = p.run.lastProposal = { reason: String(prop.reason || ''), agents, links: Array.isArray(prop.links) ? prop.links : [] };
+    setNow(p, root, 'Waits for you: team proposal.');
+  } finally { r.working = null; touch(p, root); }
+}
+function buildTeam(p) {
+  const prop = p.run.proposal, root = rootOf(p); if (!prop || !root) return;
+  const made = new Map([[root.name.toLowerCase(), root]]);
+  let pending = [...prop.agents];
+  for (let guard = 0; pending.length && guard < 12; guard++) {
+    pending = pending.filter(a => {
+      const par = made.get(String(a.parent || root.name).toLowerCase()) || (guard > 8 ? root : null);
+      if (!par) return true;
+      const model = a.model && providerOf(a.model) && PROVIDERS[providerOf(a.model)].models.includes(a.model) ? a.model : (WORKER_MODEL[root.provider] || root.model);
+      const b = mkBlock(uniqueName(p, String(a.name)), String(a.role || 'Worker'), 0, 0, par.id, model, String(a.prompt || ''));
+      clampLimit(b); p.blocks.push(b); made.set(String(a.name).toLowerCase(), b);
+      return false;
+    });
+  }
+  for (const l of prop.links || []) {
+    const A = made.get(String(l.a || '').toLowerCase()), B = made.get(String(l.b || '').toLowerCase());
+    if (A && B && A !== B && A.parent !== B.id && B.parent !== A.id && !p.links.some(x => (x.a === A.id && x.b === B.id) || (x.a === B.id && x.b === A.id))) p.links.push({ a: A.id, b: B.id });
+  }
+  p.run.proposal = null; autoArrange(p);
+  projLog(p, { from: 'You', to: root.name, kind: 'note', text: `Team built: ${p.blocks.length - 1} agents.` });
+  if (typeof fitPending !== 'undefined') fitPending.add(p.id);
+  touch(p);
+}
+const snap = v => Math.max(0, Math.round(v / GRID) * GRID);
+// Tree layout on the grid. Child order follows drawn links, so fewer lines cross.
+function autoArrange(p) {
+  const COLW = 220, ROWH = 176, X0 = 44, Y0 = 44;
+  const root = rootOf(p);
+  const roots = p.blocks.filter(b => !b.parent || !blockById(p, b.parent)).sort((a, c) => (a === root ? -1 : c === root ? 1 : a.x - c.x));
+  const order = new Map(); let pos = {};
+  const kids = b => order.get(b.id) || childrenOf(p, b).sort((a, c) => a.x - c.x || a.name.localeCompare(c.name));
+  const layout = () => {
+    pos = {}; let slot = 0;
+    const walk = (b, d) => {
+      const ch = kids(b);
+      if (!ch.length) { pos[b.id] = { s: slot++, d }; return; }
+      ch.forEach(c => walk(c, d + 1));
+      const xs = ch.map(c => pos[c.id].s); pos[b.id] = { s: (Math.min(...xs) + Math.max(...xs)) / 2, d };
+    };
+    roots.forEach(r => walk(r, 0));
+  };
+  layout();
+  for (let pass = 0; pass < 3 && p.links.length; pass++) {
+    for (const b of p.blocks) {
+      const ch = kids(b); if (ch.length < 2) continue;
+      const score = c => {
+        const ids = new Set([c, ...descendants(p, c)].map(x => x.id)), ext = [];
+        for (const l of p.links) { const ia = ids.has(l.a), ib = ids.has(l.b); if (ia && !ib && pos[l.b]) ext.push(pos[l.b].s); else if (ib && !ia && pos[l.a]) ext.push(pos[l.a].s); }
+        return ext.length ? ext.reduce((x, y) => x + y, 0) / ext.length : pos[c.id].s;
+      };
+      order.set(b.id, [...ch].sort((a, c) => score(a) - score(c)));
+    }
+    layout();
+  }
+  for (const b of p.blocks) { const q = pos[b.id]; if (!q) continue; b.x = snap(X0 + q.s * COLW); b.y = snap(Y0 + q.d * ROWH); }
 }
 function pause(p) { if (!isActive(p)) return; setStatus(p, 'paused'); wake(p); }
 function stopRun(p) {
   const r = rt(p); r.ctrl?.abort(); if (r.shell) r.shell.resolve({ ok: false });
-  p.run.status = 'idle'; p.run.inbox = {}; p.run.outbox = []; p.run.error = ''; wake(p);
+  p.run.status = 'idle'; p.run.inbox = {}; p.run.outbox = []; p.run.questions = []; p.run.proposal = null; p.run.notes = {}; p.run.error = ''; wake(p);
   projLog(p, { from: 'You', to: 'Team', kind: 'note', text: 'Run stopped.' }); touch(p);
 }
 function finishRun(p, summary) {
-  setStatus(p, 'done'); p.run.inbox = {}; p.run.outbox = [];
+  setStatus(p, 'done'); p.run.inbox = {}; p.run.outbox = []; p.run.questions = [];
+  const root = rootOf(p); if (root) setNow(p, root, 'Finished the main task.');
   toast(`${p.name}: done. ${trunc(summary, 160)}`);
   p.run.memDue = 'The Organizer sent done.';
   wake(p);
@@ -882,6 +1099,7 @@ async function runLoop(p) {
       if (p.run.status === 'waiting') setStatus(p, 'running');
       const b = nextBlock(p);
       if (!b) {
+        if (p.run.questions.length || p.run.proposal || rt(p).shell) { if (p.run.status !== 'waiting') setStatus(p, 'waiting'); await waitWake(p); continue; }
         const root = rootOf(p);
         if (p.run.nudges < 2 && root) { p.run.nudges++; dispatch(p, { id: uid(), from: 'app', to: root.id, kind: 'note', text: 'No messages are waiting. Continue the work: send tasks, or call done if the main task is complete.' }); continue; }
         setStatus(p, 'paused'); toast(`${p.name}: no more messages. The run is paused.`); break;
@@ -897,6 +1115,8 @@ async function runLoop(p) {
 async function activate(p, b) {
   const r = rt(p); r.working = b.id; touch(p, b);
   const items = p.run.inbox[b.id].splice(0);
+  const firstItem = items.find(i => i.from !== 'app') || items[0];
+  setNow(p, b, firstItem ? `Works on: ${firstSentence(firstItem.text)}` : 'Works.');
   if (items.some(i => i.from !== 'app')) p.run.nudges = 0;
   const conv = p.run.conv[b.id] ||= [];
   repairConv(conv);
@@ -907,6 +1127,8 @@ async function activate(p, b) {
       if (!isActive(p)) break;
       const lim = limitProblem(b);
       if (lim) { logTo(p, b, { dir: 'note', kind: 'error', text: lim }); throw new Error(lim); }
+      const notes = p.run.notes[b.id]?.splice(0) || [];
+      if (notes.length) { const last = conv[conv.length - 1]; const extra = notes.map(n => ({ type: 'text', text: `[Note from the user, one time]\n${n}` })); if (last.role === 'user') last.content.push(...extra); else conv.push({ role: 'user', content: extra }); }
       const tools = toolsFor(p, b);
       const res = await callModel(b, systemFor(p, b), conv, tools, r.ctrl?.signal);
       addUsage(p, b, res.usage);
@@ -917,13 +1139,14 @@ async function activate(p, b) {
       if (!calls.length) break;
       const results = []; let onlyMsg = true;
       for (const c of calls) {
-        if (!MSG_TOOLS.has(c.name)) { onlyMsg = false; logTo(p, b, { dir: 'note', kind: 'tool', text: `${c.name}(${trunc(JSON.stringify(c.input), 300)})` }); }
+        const ends = MSG_TOOLS.has(c.name) && !(c.name === 'ask_user' && p.mode === 'auto');
+        if (!ends) { onlyMsg = false; logTo(p, b, { dir: 'note', kind: 'tool', text: `${c.name}(${trunc(JSON.stringify(c.input), 300)})` }); setNow(p, b, toolNow(c)); }
         const out = await runTool(p, b, c);
         if (!MSG_TOOLS.has(c.name) || out.err) logTo(p, b, { dir: 'note', kind: out.err ? 'error' : 'tool', text: '→ ' + trunc(out.text, 600) });
         results.push({ type: 'tool_result', id: c.id, name: c.name, content: String(out.text ?? ''), is_error: !!out.err });
       }
       conv.push({ role: 'user', content: results });
-      if (onlyMsg || p.run.status === 'done') break;
+      if ((onlyMsg && !p.run.notes[b.id]?.length) || p.run.status === 'done') break;
       if (step === MAX_STEPS - 1) logTo(p, b, { dir: 'note', kind: 'error', text: `Step limit (${MAX_STEPS}) for one turn reached.` });
     }
   } catch (e) {
@@ -932,31 +1155,15 @@ async function activate(p, b) {
     else { repairConv(conv); (p.run.inbox[b.id] ||= []).unshift({ id: uid(), from: 'app', to: b.id, kind: 'note', text: 'Your turn was interrupted. Continue your work.' }); }
     if (e.name !== 'AbortError') logTo(p, b, { dir: 'note', kind: 'error', text: e.message });
     throw e;
-  } finally { r.working = null; touch(p, b); }
+  } finally {
+    r.working = null;
+    if (b.now.startsWith('Works') || b.now.startsWith('Runs') || b.now.startsWith('Writes') || b.now.startsWith('Reads')) setNow(p, b, 'Finished its turn. Waits for messages.');
+    touch(p, b);
+  }
 }
-
-/* ================= Skills assignment ================= */
-async function assignSkills(p, signal) {
-  const root = rootOf(p), below = descendants(p, root);
-  if (!below.length || !skills.length) { p.skillsAssigned = true; return; }
-  projLog(p, { from: 'App', to: root.name, kind: 'note', text: 'Skill assignment' });
-  const sys = `You are "${root.name}", the Organizer of a team of AI agents. In this step you only assign skills. You do not give tasks.`;
-  const prompt = `Main task: ${p.task}\n\nSkills (name: description):\n${skills.map(s => `- ${s.name}: ${s.desc}`).join('\n')}\n\nBlocks below you:\n${below.map(b => `- ${b.name} (${b.role}): ${trunc(b.prompt, 200)}`).join('\n')}\n\nAssign zero or more skills to each block. Call the tool assign_skills one time.`;
-  const tool = { name: 'assign_skills', description: 'Assign skills to blocks.', schema: S({ assignments: { type: 'array', items: S({ agent: { type: 'string' }, skills: { type: 'array', items: { type: 'string' } } }) } }) };
-  const lim = limitProblem(root); if (lim) throw new Error(lim);
-  rt(p).working = root.id; touch(p, root);
-  try {
-    const res = await callModel(root, sys, [{ role: 'user', content: [{ type: 'text', text: prompt }] }], [tool], signal);
-    addUsage(p, root, res.usage);
-    let list = res.message.content.find(c => c.type === 'tool_use' && c.name === 'assign_skills')?.input?.assignments;
-    if (!list) { try { list = parseJsonLoose(res.message.content.map(c => c.text || '').join('')).assignments; } catch { list = []; } }
-    for (const a of list || []) {
-      const b = blockByName(p, a.agent); if (!b || !below.includes(b)) continue;
-      b.skills = (a.skills || []).map(n => skills.find(s => s.name.toLowerCase() === String(n).toLowerCase())?.id).filter(Boolean);
-      logTo(p, b, { dir: 'in', kind: 'note', peer: root.name, text: 'Skills: ' + (b.skills.map(id => skills.find(s => s.id === id).name).join(', ') || 'none') });
-    }
-    p.skillsAssigned = true; writeSkillsIndex(p); writeAgentSkills(p);
-  } finally { rt(p).working = null; touch(p, root); }
+function toolNow(c) {
+  const a = c.input || {};
+  return { read_file: `Reads ${a.path}.`, write_file: `Writes ${a.path}.`, list_files: 'Reads the file list.', run_js: 'Runs JavaScript.', run_python: 'Runs Python.', run_shell: `Runs: ${trunc(a.cmd, 60)}`, read_memory: `Reads memory (${a.file}).`, assign_skills: 'Works: assigns skills.', share_context: 'Works: shares context with the team.', record_done: 'Works: updates done.md.', add_todo: 'Works: updates todo.md.', complete_todo: 'Works: updates todo.md.', ask_user: 'Works.' }[c.name] || `Works: ${c.name}.`;
 }
 
 /* ================= Memory ================= */
@@ -1001,11 +1208,11 @@ function touch(p, b) {
 function queueFrame() {
   if (frameQueued) return; frameQueued = true;
   requestAnimationFrame(() => {
-    frameQueued = false; renderTabs(); renderTopbar(); renderApproval();
+    frameQueued = false; renderTabs(); renderTopbar(); renderActionsLive(); renderProjects();
     if (dirtyAll && !dragging) { dirtyAll = false; renderCanvas(); renderPanelLive(); }
   });
 }
-function renderAll() { applyTheme(); renderTabs(); renderTopbar(); renderCanvas(); renderPanel(); renderApproval(); }
+function renderAll() { applyTheme(); renderTabs(); renderTopbar(); renderCanvas(); renderPanel(); renderProjects(); }
 function applyTheme() {
   const t = settings.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : settings.theme;
   document.documentElement.dataset.theme = t;
@@ -1035,8 +1242,11 @@ function renderTopbar() {
   if (document.activeElement !== $('#task')) $('#task').value = p.task;
   $('#mode').value = p.mode;
   const st = p.run.status, act = isActive(p);
-  $('#runBtn').disabled = act; $('#pauseBtn').disabled = !act; $('#stopBtn').disabled = st === 'idle' || st === 'done';
-  $('#runBtn').title = ['paused', 'error'].includes(st) && hasWork(p) ? 'Resume' : 'Run';
+  const newGoal = act && p.run.kicked && p.task.trim() && p.task.trim() !== p.run.goal;
+  $('#runBtn').disabled = act && !newGoal; $('#pauseBtn').disabled = !act; $('#stopBtn').disabled = st === 'idle' || st === 'done';
+  $('#runBtn').textContent = newGoal ? '⟳' : '▶';
+  $('#runBtn').title = newGoal ? 'Send the new main task to the Organizer' : ['paused', 'error'].includes(st) ? 'Resume' : 'Run';
+  const n = actionItems(p).length; $('#actN').textContent = n ? ' ' + n : ''; $('#actBtn').classList.toggle('on', n > 0);
   const label = { idle: 'Idle', running: 'Running…', waiting: 'Waiting for you', paused: 'Paused', done: 'Done', error: 'Error' }[st] || st;
   $('#runStatus').textContent = label; $('#runStatus').title = p.run.error || '';
   $('#runStatus').style.color = st === 'error' ? 'var(--bad)' : st === 'waiting' ? 'var(--warn)' : '';
@@ -1066,6 +1276,22 @@ function renderCanvas() {
   for (const b of p.blocks) wrap.append(blockEl(p, b));
   drawLinks();
 }
+function blockState(p, b) {
+  if (limitProblem(b)) return { cls: 'err', label: 'Stopped: limit reached' };
+  if (actionItems(p).some(a => a.from === b.id)) return { cls: 'wait', label: 'Waits for you' };
+  if (rt(p).working === b.id) return { cls: 'run', label: 'Working' };
+  if (p.run.inbox[b.id]?.length) return { cls: 'queue', label: 'Has messages to do' };
+  if (p.run.status === 'error' && b.log.at(-1)?.kind === 'error') return { cls: 'err', label: 'Error' };
+  if (p.run.status === 'done' && b === rootOf(p)) return { cls: 'done', label: 'Done' };
+  return { cls: '', label: 'Idle' };
+}
+let tipFor = null;
+function showTip(b, el) {
+  tipFor = b.id; const t = $('#tip'); t.textContent = b.now || 'Idle. No work now.'; t.style.display = 'block';
+  const r = el.getBoundingClientRect(); t.style.left = Math.min(innerWidth - 290, r.left) + 'px'; t.style.top = (r.bottom + 6) + 'px';
+}
+function hideTip() { tipFor = null; $('#tip').style.display = 'none'; }
+function updateTip(b) { if (tipFor === b.id) $('#tip').textContent = b.now || 'Idle. No work now.'; const n = document.getElementById('pNow'); if (n && cur() && selection.get(cur().id) === b.id) n.textContent = b.now || 'Idle.'; }
 function ringColor(pct) { return pct < 0.6 ? 'var(--ok)' : pct < 0.85 ? 'var(--warn)' : 'var(--bad)'; }
 function blockEl(p, b) {
   const r = rt(p), used = blockUsed(b), lim = b.limit.value, C = 94.25;
@@ -1074,17 +1300,20 @@ function blockEl(p, b) {
   ring.setAttribute('class', 'ring'); ring.setAttribute('viewBox', '0 0 36 36');
   ring.innerHTML = `<circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" cx="18" cy="18" r="15" stroke="${ringColor(pct)}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/>`;
   const inbox = p.run.inbox[b.id]?.length || 0;
+  const st = blockState(p, b), acts = actionItems(p).filter(a => a.from === b.id);
   const el = h('div', {
     class: 'block' + (selection.get(p.id) === b.id ? ' sel' : '') + (r.working === b.id ? ' working' : '') + (limitProblem(b) ? ' stopped' : ''),
     style: `left:${b.x}px;top:${b.y}px`, 'data-id': b.id, onpointerdown: e => startDrag(e, p, b),
+    onpointerenter: e => { if (e.pointerType === 'mouse') showTip(b, el); }, onpointerleave: hideTip,
   },
-    h('div', { class: 'bhead' }, h('span', { class: 'role' }, b.role), h('span', { class: 'bname', title: b.name }, b.name)),
+    h('div', { class: 'bhead' }, h('span', { class: 'led ' + st.cls, title: st.label }), h('span', { class: 'bname', title: b.name }, b.name), h('span', { class: 'role' }, b.role)),
     h('div', { class: 'bmodel', title: `${PROVIDERS[b.provider]?.label || b.provider} · ${b.model}` }, b.model),
     h('div', { class: 'busage' }, ring, h('div', { style: 'min-width:0;flex:1' },
       h('div', { class: 'ut' }, lim > 0 ? `${b.limit.unit === 'usd' ? fmtUsd(used) : fmtTok(used)} / ${fmtAmount(lim, b.limit.unit)}` : fmtAmount(used, b.limit.unit)),
       h('div', { class: 'pl cdb', 'data-prov': b.provider, title: 'Provider plan (Settings). All blocks and projects share it.' }, cdShort(b.provider)))),
     h('div', { class: 'port', title: 'Drag to another block to draw a link', onpointerdown: e => startLinkDrag(e, p, b) }),
-    inbox ? h('span', { class: 'badge', title: 'Messages waiting' }, inbox) : null);
+    inbox ? h('span', { class: 'badge', title: 'Messages waiting' }, inbox) : null,
+    acts.length ? h('span', { class: 'alert', title: 'Your action is necessary', onpointerdown: e => e.stopPropagation(), onclick: e => { e.stopPropagation(); popupAction(p, acts[0].id); } }, '!') : null);
   return el;
 }
 function planPct(prov) { const pl = settings.plans[prov]; if (!pl || !(pl.value > 0)) return 0; const u = provUsage(prov); return clamp((pl.unit === 'usd' ? u.usd : u.tok) / pl.value, 0, 1); }
@@ -1154,8 +1383,8 @@ function startDrag(e, p, b) {
   el.setPointerCapture(e.pointerId); dragging = true;
   const mv = ev => {
     const dx = ev.clientX - sx, dy = ev.clientY - sy; if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
-    moved = true; el.style.cursor = 'grabbing';
-    b.x = Math.max(0, Math.round(ox + dx / zoom)); b.y = Math.max(0, Math.round(oy + dy / zoom));
+    if (!moved) hideTip(); moved = true; el.style.cursor = 'grabbing';
+    b.x = snap(ox + dx / zoom); b.y = snap(oy + dy / zoom);
     el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; drawLinks();
   };
   const up = () => {
@@ -1187,15 +1416,25 @@ function addLink(p, a, b) {
   p.links.push({ a, b }); touch(p); toast(`Link: ${A.name} ↔ ${B.name}`);
   if (selection.get(p.id)) renderPanel();
 }
-function select(p, id) { selection.set(p.id, id); renderCanvas(); renderPanel(); }
+let sideTab = null;
+function select(p, id) { selection.set(p.id, id); sideTab = id ? 'block' : (sideTab === 'block' ? null : sideTab); renderCanvas(); renderPanel(); }
 
 /* ----- side panel ----- */
 function renderPanel() {
   const p = cur(), panel = $('#panel'), main = $('#main');
   const b = p && blockById(p, selection.get(p.id));
-  main.classList.toggle('withpanel', !!b); panel.replaceChildren(); if (!b) return;
+  if (sideTab === 'block' && !b) sideTab = null;
+  main.classList.toggle('withpanel', !!sideTab); panel.replaceChildren(); actSig = '';
+  if (!sideTab || !p) return;
+  const n = actionItems(p).length;
+  panel.append(h('div', { class: 'stabs' },
+    b ? h('button', { class: 't' + (sideTab === 'block' ? ' on' : ''), onclick: () => { sideTab = 'block'; renderPanel(); } }, b.name) : null,
+    h('button', { class: 't' + (sideTab === 'actions' ? ' on' : ''), onclick: () => { sideTab = 'actions'; renderPanel(); } }, 'Actions', n ? h('span', { class: 'cnt' }, n) : null),
+    h('span', { class: 'sp' }),
+    h('button', { class: 'ghost', title: 'Close', onclick: () => { sideTab = null; selection.set(p.id, null); renderCanvas(); renderPanel(); } }, '×')));
+  if (sideTab === 'actions') { panel.append(h('div', { id: 'actList' })); renderActionsLive(true); return; }
   const upd = (fn, full) => e => { fn(e.target); touch(p, b); if (full) renderPanel(); };
-  const prov = h('select', { onchange: upd(t => { b.provider = t.value; b.model = PROVIDERS[t.value].models[0]; }, true) },
+  const prov = h('select', { onchange: upd(t => { b.provider = t.value; b.model = PROVIDERS[t.value].models[0]; clampLimit(b); }, true) },
     ...Object.entries(PROVIDERS).map(([k, v]) => h('option', { value: k, selected: k === b.provider }, v.label)));
   const dl = h('datalist', { id: 'models-dl' }, ...(PROVIDERS[b.provider]?.models || []).map(m => h('option', { value: m })));
   const model = h('input', { value: b.model, list: 'models-dl', oninput: upd(t => { if (t.value.trim()) b.model = t.value.trim(); }) });
@@ -1206,7 +1445,11 @@ function renderPanel() {
   const linkSel = h('select', { onchange: e => { if (e.target.value) addLink(p, b.id, e.target.value); } },
     h('option', { value: '' }, 'Add link to…'), ...p.blocks.filter(x => x.id !== b.id && x.parent !== b.id && b.parent !== x.id && !linkedOf(p, b).includes(x)).map(x => h('option', { value: x.id }, x.name)));
   panel.append(
-    h('div', { class: 'row' }, h('strong', { style: 'font-size:15px' }, b.name), h('button', { class: 'ghost', style: 'flex:none', title: 'Close', onclick: () => select(p, null) }, '×')),
+    h('div', { class: 'hint' }, 'Now: ', h('span', { id: 'pNow' }, b.now || 'Idle.')),
+    h('label', {}, 'One-time note to this agent (it gets it next to its other work)'),
+    (() => { const ta = h('textarea', { rows: 2, placeholder: 'For example: Do not use Wikipedia.' }); const send = () => { if (!ta.value.trim()) return; sendNote(p, b, ta.value); ta.value = ''; toast(`Note sent to ${b.name}.`); };
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(); });
+      return h('div', { class: 'row', style: 'align-items:flex-end' }, ta, h('button', { style: 'flex:none', onclick: send }, 'Send')); })(),
     h('div', { class: 'row' },
       h('div', {}, h('label', {}, 'Name'), h('input', { value: b.name, onchange: upd(t => { b.name = uniqueName(p, t.value, b.id); t.value = b.name; }) })),
       h('div', {}, h('label', {}, 'Role'), h('input', { value: b.role, list: 'roles-dl', oninput: upd(t => { b.role = t.value.trim() || 'Worker'; }) }))),
@@ -1215,10 +1458,11 @@ function renderPanel() {
     h('label', {}, 'Parent'), parentSel,
     h('label', {}, 'System prompt (task of the agent)'),
     h('textarea', { rows: 6, value: b.prompt, oninput: upd(t => { b.prompt = t.value; }) }),
-    h('label', {}, 'Usage limit for this block (0 = no limit)'),
+    h('label', {}, 'Usage limit for this block (0 = no limit; never more than the plan limit)'),
     h('div', { class: 'row' },
-      h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: b.limit.value, oninput: upd(t => { b.limit.value = Math.max(0, +t.value || 0); }) }),
-      h('select', { onchange: upd(t => { b.limit.unit = t.value; }) }, h('option', { value: 'tok', selected: b.limit.unit === 'tok' }, 'tokens'), h('option', { value: 'usd', selected: b.limit.unit === 'usd' }, 'USD'))),
+      h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: b.limit.value, oninput: upd(t => { b.limit.value = Math.max(0, +t.value || 0); }),
+        onchange: e => { if (clampLimit(b)) { e.target.value = b.limit.value; touch(p, b); toast(`The limit cannot be more than the ${PROVIDERS[b.provider].label} plan limit. Set to ${fmtAmount(b.limit.value, b.limit.unit)}.`); } } }),
+      h('select', { onchange: upd(t => { b.limit.unit = t.value; clampLimit(b); }, true) }, h('option', { value: 'tok', selected: b.limit.unit === 'tok' }, 'tokens'), h('option', { value: 'usd', selected: b.limit.unit === 'usd' }, 'USD'))),
     h('h3', {}, 'Skills'),
     skills.length ? h('div', { class: 'chips' }, ...skills.map(s => h('label', { class: 'chip', style: 'margin:0;color:inherit', title: s.desc },
       h('input', { type: 'checkbox', checked: b.skills.includes(s.id), onchange: e => { b.skills = e.target.checked ? [...b.skills, s.id] : b.skills.filter(x => x !== s.id); touch(p, b); writeAgentSkills(p); } }), s.name)))
@@ -1258,8 +1502,8 @@ function addChild(p, parent) {
   parent = parent || blockById(p, selection.get(p.id)) || rootOf(p);
   const kids = parent ? childrenOf(p, parent) : [];
   const x = parent ? parent.x + (kids.length - 1) * 90 : 80, y = parent ? parent.y + 200 : 60;
-  const b = mkBlock(uniqueName(p, 'Worker'), 'Worker', Math.max(0, x), y, parent?.id, parent?.model || 'claude-sonnet-5-5');
-  b.provider = parent?.provider || providerOf(b.model);
+  const b = mkBlock(uniqueName(p, 'Worker'), 'Worker', snap(Math.max(0, x)), snap(y), parent?.id, WORKER_MODEL[parent?.provider] || parent?.model || 'claude-sonnet-5-5');
+  clampLimit(b);
   p.blocks.push(b); touch(p); select(p, b.id);
 }
 function deleteBlock(p, b) {
@@ -1271,28 +1515,75 @@ function deleteBlock(p, b) {
   selection.delete(p.id); touch(p); renderCanvas(); renderPanel();
 }
 
-/* ----- approval bar ----- */
-let approvalKey = '';
-function renderApproval() {
-  const p = cur(), bar = $('#approval'); if (!p) return;
-  const r = rt(p), shell = r.shell, msg = p.run.outbox[0];
-  const show = !!(shell || (msg && p.mode === 'full'));
-  bar.classList.toggle('on', show);
-  if (!show) { approvalKey = ''; bar.replaceChildren(); return; }
-  const key = shell ? 'sh:' + shell.cmd : msg.id;
-  const more = p.run.outbox.length - (shell ? 0 : 1);
-  if (key === approvalKey) { const m = bar.querySelector('.more'); if (m) m.textContent = more > 0 ? `+${more} more` : ''; return; }
-  approvalKey = key;
-  const who = shell ? `${nameOf(p, shell.from)} → shell` : `${nameOf(p, msg.from)} → ${msg.kind === 'done' ? 'done' : nameOf(p, msg.to)}`;
-  const ta = h('textarea', { readOnly: true, value: shell ? shell.cmd : msg.text });
-  bar.replaceChildren(
-    h('div', {}, h('div', { class: 'who' }, who), h('div', { class: 'hint' }, shell ? 'run_shell command' : msg.kind), h('div', { class: 'hint more' }, more > 0 ? `+${more} more` : '')),
-    ta,
-    h('div', { class: 'acts' },
-      h('button', { class: 'primary', title: 'Approve (Ctrl+Enter)', onclick: () => approve(p, ta.readOnly ? null : ta.value) }, '✓'),
-      h('button', { title: 'Edit', onclick: () => { ta.readOnly = false; ta.focus(); } }, '✎'),
-      h('button', { title: 'Reject', onclick: () => reject(p) }, '✗')));
-  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) approve(p, ta.readOnly ? null : ta.value); });
+/* ----- actions: questions, approvals, team proposal ----- */
+function actionItems(p) {
+  if (!p) return [];
+  const out = [], r = rt(p);
+  if (p.run.proposal) out.push({ type: 'proposal', id: 'proposal', from: rootOf(p)?.id, t: 0 });
+  if (r.shell) out.push({ type: 'shell', id: 'shell', from: r.shell.from, t: 1 });
+  for (const q of p.run.questions) out.push({ type: 'q', id: q.id, from: q.from, t: q.t || 2, q });
+  if (p.mode === 'full') for (const m of p.run.outbox) out.push({ type: 'msg', id: m.id, from: m.from, t: m.t || 2, m });
+  return out.sort((a, b) => a.t - b.t);
+}
+let actSig = '', actOpen = null;
+function renderActionsLive(force) {
+  const p = cur(), list = document.getElementById('actList'); if (!p || !list) return;
+  const items = actionItems(p), sig = items.map(i => i.id).join() + '|' + (actOpen || '');
+  if (!force && sig === actSig) return;
+  if (!items.some(i => i.id === actOpen)) actOpen = items[0]?.id || null;
+  actSig = items.map(i => i.id).join() + '|' + (actOpen || '');
+  list.replaceChildren(...(items.length ? items.map(it => h('div', { class: 'act' },
+    h('div', { class: 'ah', onclick: () => { actOpen = actOpen === it.id ? null : it.id; renderActionsLive(true); } },
+      h('span', { class: 'led wait' }), h('span', { class: 'w' }, actTitle(p, it)), h('span', { class: 'hint' }, actOpen === it.id ? '▾' : '▸')),
+    actOpen === it.id ? h('div', { class: 'ab' }, actBody(p, it, () => {})) : null))
+    : [h('div', { class: 'hint', style: 'padding:10px 0' }, 'Nothing waits for you.')]));
+  const tabBtn = document.querySelector('.stabs .cnt'); if (tabBtn) tabBtn.textContent = items.length;
+}
+function actTitle(p, it) {
+  const who = nameOf(p, it.from);
+  return it.type === 'proposal' ? 'Team proposal from the Organizer' : it.type === 'shell' ? `${who}: shell command` : it.type === 'q' ? `${who} asks: ${firstSentence(it.q.q)}` : `${who} → ${it.m.kind === 'done' ? 'done' : nameOf(p, it.m.to)} (${it.m.kind})`;
+}
+function actBody(p, it, onDone) {
+  const fin = () => { onDone(); renderPanel(); };
+  if (it.type === 'q') {
+    const ta = h('textarea', { rows: 2, placeholder: 'Or write your own answer…' });
+    const send = v => { if (!String(v).trim()) return; answerQuestion(p, it.id, String(v).trim()); fin(); };
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(ta.value); });
+    return h('div', {}, h('div', { class: 'q' }, it.q.q),
+      ...it.q.options.map((o, i) => h('button', { class: 'opt' + (i === 0 ? ' rec' : ''), onclick: () => send(o) }, o, i === 0 ? h('span', { class: 'tag' }, 'suggested') : null)),
+      h('div', { class: 'row', style: 'align-items:flex-end;margin-top:6px' }, ta, h('button', { class: 'primary', style: 'flex:none', onclick: () => send(ta.value) }, 'Send')));
+  }
+  if (it.type === 'msg' || it.type === 'shell') {
+    const text = it.type === 'shell' ? rt(p).shell.cmd : it.m.text;
+    const ta = h('textarea', { rows: 5, readOnly: true, value: text });
+    return h('div', {}, it.type === 'msg' ? h('div', { class: 'hint', style: 'margin-bottom:4px' }, 'Approve, edit, or reject this message.') : h('div', { class: 'hint' }, 'run_shell command'), ta,
+      h('div', { class: 'row', style: 'margin-top:6px' },
+        h('button', { class: 'primary', title: 'Approve (Ctrl+Enter)', onclick: () => { approve(p, ta.readOnly ? null : ta.value, it.id); fin(); } }, '✓ Approve'),
+        h('button', { onclick: () => { ta.readOnly = false; ta.focus(); } }, '✎ Edit'),
+        h('button', { onclick: () => { reject(p, it.id); fin(); } }, '✗ Reject')));
+  }
+  // team proposal
+  const prop = p.run.proposal, root = rootOf(p);
+  const depth = name => { let d = 1, cur = prop.agents.find(a => a.name === name); const seen = new Set(); while (cur && cur.parent && cur.parent !== root.name && !seen.has(cur.name)) { seen.add(cur.name); d++; cur = prop.agents.find(a => a.name === cur.parent); } return d; };
+  const fb = h('textarea', { rows: 2, placeholder: 'What must change? (optional)' });
+  return h('div', {},
+    prop.reason ? h('div', { class: 'q' }, prop.reason) : null,
+    h('div', { class: 'team' }, h('div', {}, h('strong', {}, root.name)), ...prop.agents.map(a => h('div', { style: `padding-left:${depth(a.name) * 16}px` }, '└ ', h('strong', {}, a.name), ` (${a.role}) `, h('span', { class: 'hint' }, `${a.model || WORKER_MODEL[root.provider] || ''} · ${trunc(a.prompt, 90)}`))),
+      ...(prop.links || []).map(l => h('div', { class: 'hint' }, `↔ ${l.a} — ${l.b}`))),
+    h('div', { class: 'row', style: 'margin-top:6px;flex-wrap:wrap' },
+      h('button', { class: 'primary', onclick: () => { buildTeam(p); fin(); kickoff(p); } }, 'Build this team'),
+      h('button', { onclick: async () => { const t = fb.value.trim(); if (!t) { fb.focus(); return toast('Write what must change.'); } p.run.proposal = null; setStatus(p, 'running'); fin(); try { await proposeTeam(p, t); setStatus(p, 'waiting'); notifyAction(p, 'The Organizer has a new team proposal.'); } catch (e) { setStatus(p, 'error', e.message); toast(e.message, 'err'); } } }, 'Change'),
+      h('button', { onclick: () => { p.run.proposal = null; fin(); kickoff(p); } }, 'Work alone')),
+    h('div', { style: 'margin-top:6px' }, fb));
+}
+function popupAction(p, id) {
+  const it = actionItems(p).find(a => a.id === id); if (!it) return;
+  modal(title(actTitle(p, it)), h('div', { style: 'margin-top:8px' }, actBody(p, it, closeModal)));
+}
+function showActions() { sideTab = 'actions'; renderPanel(); }
+function onNewAction(p, msg, quiet) {
+  if (!quiet) toast(`${p.id === activeId ? '' : p.name + ': '}${msg}`, 'warn');
+  if (p.id === activeId && !sideTab && innerWidth >= 760 && innerHeight >= 500) showActions();
 }
 
 /* ----- tabs & projects ----- */
@@ -1301,9 +1592,10 @@ function openProject(id) {
   if (!openTabs.includes(id)) openTabs.push(id);
   switchTab(id);
 }
-function switchTab(id) { if (id !== activeId && (innerWidth < 760 || innerHeight < 500)) fitPending.add(id); activeId = id; saveTabs(); approvalKey = ''; renderAll(); }
+function switchTab(id) { if (id !== activeId && (innerWidth < 760 || innerHeight < 500)) fitPending.add(id); activeId = id; saveTabs(); actSig = ''; if (sideTab === 'block') sideTab = null; renderAll(); }
 function createProject() {
-  const n = index.length + 1; const p = newProject(`Project ${n}`);
+  let n = index.length + 1; while (index.some(e => e.name === `Project ${n}`)) n++; const p = newProject(`Project ${n}`);
+  if (innerWidth < 760 || innerHeight < 500) fitPending.add(p.id);
   projects.set(p.id, p); saveProject(p, true); openProject(p.id);
 }
 function closeTab(id) {
@@ -1318,7 +1610,7 @@ function deleteProject(id) {
   const e = index.find(x => x.id === id); if (!e || !confirm(`Delete project "${e.name}"? This cannot be undone.`)) return;
   if (openTabs.includes(id)) closeTab(id);
   projects.delete(id); RT.delete(id); LS.del('p.' + id); idb.del(id).catch(() => {}); idb.del('vfs:' + id).catch(() => {}); handles.delete(id);
-  index = index.filter(x => x.id !== id); saveIndex(); showProjects();
+  index = index.filter(x => x.id !== id); saveIndex(); projSig = ''; renderProjects();
 }
 
 /* ----- modals ----- */
@@ -1328,30 +1620,31 @@ $('#modal').addEventListener('click', closeModal);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal').classList.contains('on')) closeModal(); });
 const title = t => h('h2', {}, t, h('span', { class: 'sp' }), h('button', { class: 'ghost', onclick: closeModal }, '×'));
 
-function showProjects() {
+let projOpen = LS.get('projOpen', false);
+function showProjects(v) { projOpen = v ?? !projOpen; LS.set('projOpen', projOpen); renderProjects(); }
+let projSig = '';
+function renderProjects() {
+  const main = $('#main'), el = $('#projPanel'); main.classList.toggle('withproj', projOpen);
+  if (!projOpen) { projSig = ''; return; }
   const list = [...index].sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  modal(title('Projects'),
-    h('div', { class: 'list', style: 'margin-top:10px' }, ...(list.length ? list.map(e => {
-      const p = projects.get(e.id);
-      return h('div', {},
-        h('span', { class: 'dot ' + (p ? dotClass(p) : '') }),
-        h('span', { style: 'flex:1' }, e.name, openTabs.includes(e.id) ? h('span', { class: 'hint' }, ' · open') : ''),
-        h('span', { class: 'hint' }, e.updated ? new Date(e.updated).toLocaleString() : ''),
-        h('button', { onclick: () => { openProject(e.id); closeModal(); } }, 'Open'),
-        h('button', { onclick: () => deleteProject(e.id), style: 'color:var(--bad)' }, 'Delete'));
-    }) : [h('div', { class: 'hint' }, 'No projects.')])),
-    h('div', { class: 'row', style: 'margin-top:12px;justify-content:flex-end' },
-      h('button', { style: 'flex:none', onclick: () => $('#importFile').click() }, 'Import JSON…'),
-      h('button', { class: 'primary', style: 'flex:none', onclick: () => { closeModal(); createProject(); } }, 'New project')));
+  const sig = list.map(e => { const p = projects.get(e.id); return e.id + e.name + (p ? p.run.status : '') + (e.id === activeId) + openTabs.includes(e.id); }).join();
+  if (sig === projSig) return; projSig = sig;
+  const narrow = () => innerWidth < 760 || innerHeight < 500;
+  el.replaceChildren(
+    h('div', { class: 'row', style: 'margin-bottom:8px' }, h('strong', {}, 'Projects'), h('button', { class: 'ghost', style: 'flex:none', title: 'Hide', onclick: () => showProjects(false) }, '«')),
+    h('div', { class: 'row', style: 'margin-bottom:8px' }, h('button', { class: 'primary', onclick: () => { createProject(); if (narrow()) showProjects(false); } }, '+ New'), h('button', { onclick: () => $('#importFile').click() }, 'Import')),
+    ...list.map(e => { const p = projects.get(e.id); return h('div', { class: 'prow' + (e.id === activeId ? ' on' : ''), title: e.updated ? 'Changed ' + new Date(e.updated).toLocaleString() : '', onclick: () => { openProject(e.id); if (narrow()) showProjects(false); } },
+      h('span', { class: 'dot ' + (p ? dotClass(p) : '') }), h('span', { class: 'pn' }, e.name), openTabs.includes(e.id) ? h('span', { class: 'hint', title: 'Open in a tab' }, 'tab') : null,
+      h('button', { title: 'Delete project', onclick: ev => { ev.stopPropagation(); deleteProject(e.id); } }, '🗑')); }),
+    ...(list.length ? [] : [h('div', { class: 'hint' }, 'No projects.')]));
 }
-
 function showSettings() {
   const p = cur();
   const keyRow = k => h('div', {}, h('label', {}, PROVIDERS[k].label + ' API key'),
     h('input', { type: 'password', value: settings.keys[k], placeholder: 'Not set', style: 'width:100%', autocomplete: 'off', oninput: e => { settings.keys[k] = e.target.value.trim(); saveSettings(); } }));
   const planRow = k => {
     const pl = settings.plans[k], u = provUsage(k);
-    const set = (f, v) => { pl[f] = v; saveSettings(); liveRefresh(); };
+    const set = (f, v) => { pl[f] = v; saveSettings(); for (const pr of projects.values()) if (pr.blocks.filter(b => b.provider === k).map(clampLimit).some(Boolean)) saveProject(pr); liveRefresh(); };
     return [
       h('span', { class: 'pname' }, PROVIDERS[k].label),
       h('input', { type: 'number', min: 0, step: 'any', value: pl.value, title: '0 = no limit', inputmode: 'decimal', oninput: e => set('value', Math.max(0, +e.target.value || 0)) }),
@@ -1395,7 +1688,7 @@ function downloadZip(p) {
 }
 // Update every view that shows settings or usage, at once.
 function liveRefresh() {
-  dirtyAll = false; renderCanvas(); renderPanelLive(); renderTopbar(); renderTabs(); tickTexts();
+  dirtyAll = false; renderCanvas(); if (sideTab === 'block') renderPanel(); renderTopbar(); renderTabs(); tickTexts();
 }
 function tickTexts() {
   for (const el of document.querySelectorAll('.cd[data-prov]')) el.textContent = cdText(el.dataset.prov);
@@ -1450,14 +1743,27 @@ function showSkills(selId) {
 
 /* ================= Wiring ================= */
 $('#newTab').onclick = createProject;
-$('#projectsBtn').onclick = showProjects;
+$('#projToggle').onclick = () => showProjects();
+$('#actBtn').onclick = () => { if (sideTab === 'actions') { sideTab = null; renderPanel(); } else showActions(); };
+$('#arrangeBtn').onclick = () => {
+  const p = cur(); autoArrange(p); $('#blocks').classList.add('arranging');
+  for (const b of p.blocks) { const el = document.querySelector(`.block[data-id="${b.id}"]`); if (el) { el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; } }
+  const t0 = performance.now(); const step = () => { drawLinks(); if (performance.now() - t0 < 330) requestAnimationFrame(step); else { $('#blocks').classList.remove('arranging'); saveProject(p); renderCanvas(); } };
+  requestAnimationFrame(step);
+};
 $('#settingsBtn').onclick = showSettings;
 $('#skillsBtn').onclick = () => showSkills();
 $('#task').oninput = e => { const p = cur(); p.task = e.target.value; saveProject(p); };
-$('#task').onkeydown = e => { if (e.key === 'Enter') startRun(cur()); };
+$('#task').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); startRun(cur()); } };
+$('#task').addEventListener('input', () => renderTopbar());
 $('#mode').onchange = e => {
   const p = cur(); p.mode = e.target.value;
-  if (p.mode === 'auto') { const q = p.run.outbox.splice(0); q.forEach(m => dispatch(p, m)); wake(p); }
+  if (p.mode === 'auto') {
+    const q = p.run.outbox.splice(0); q.forEach(m => dispatch(p, m));
+    for (const x of [...p.run.questions]) answerQuestion(p, x.id, x.options[0] + ' (auto mode)');
+    if (p.run.proposal) { buildTeam(p); kickoff(p); }
+    wake(p);
+  }
   touch(p);
 };
 $('#runBtn').onclick = () => startRun(cur());

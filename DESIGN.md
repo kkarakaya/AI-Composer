@@ -1,6 +1,6 @@
 # AI Composer: Design
 
-Status: draft for review. No app code yet.
+Status: version 1 is in `index.html`. This document tells what the app does.
 
 This document uses ASD-STE100 Simplified Technical English.
 
@@ -16,7 +16,8 @@ AI Composer is not an AI app. It only connects AI models and shows what they do.
 - One user only. No login.
 - Keep it light and fast. Use no frameworks. Use plain JavaScript, CSS, and SVG.
 - Use a simple and modern look. Use a light theme and a dark theme.
-- Use Chrome or Edge. The File System Access API is necessary (see section 9).
+- Use Chrome or Edge on a computer. The File System Access API is necessary for a real folder (see section 9).
+- On a phone or tablet, the app also works. It keeps the files in browser storage.
 
 ## 3. Providers and models
 
@@ -44,7 +45,20 @@ Each agent is a block on the canvas. Each block has:
 - Skills (assigned by the Organizer, see section 10)
 - Usage limit (see section 8)
 
-Default team:
+### New projects
+
+A new project starts with the Organizer only.
+
+When you start a run and the Organizer is alone:
+
+1. The Organizer proposes a team for the main task: agents, roles, parents, prompts, models, and links.
+2. Full control mode: the proposal shows in the Actions panel. You select **Build this team**, **Change** (you write what must change, and the Organizer proposes again), or **Work alone**.
+3. Auto mode: the app builds the proposed team without a stop.
+4. The app adds the blocks, makes the links, and arranges them. Then the run starts.
+
+When the team has more blocks than the Organizer, the app uses your team.
+
+Example team:
 
 ```
             Organizer
@@ -69,12 +83,34 @@ The team is a tree. Each block can have child blocks. Example: 1 Organizer, 3 wo
 
 ## 5. Run flow
 
-1. You type the main task and give it to the Organizer.
-2. The Organizer reads the memory summary (section 11).
-3. The Organizer assigns skills to all blocks below it.
-4. The Organizer sends tasks to its children. Each child can send tasks to its own children.
-5. Each block does its work and sends a report to its parent (or to a linked block).
-6. The loop continues until the Organizer sends "done".
+1. You type the main task and give it to the Organizer. The task box is large, so you can write a long task. Ctrl+Enter starts the run.
+2. If the Organizer is alone, it proposes a team first (section 4).
+3. The Organizer gets the main task and the memory summary (section 11) in one message.
+4. In its first turn, the Organizer does all the start steps together, with few tokens:
+   - It writes the starting files of the project, if they help.
+   - It assigns skills to all blocks below it (section 10).
+   - It gives the background that all agents must know (`share_context`). All agents see it. The tasks do not repeat it.
+   - It sends tasks to its children.
+5. Each child can send tasks to its own children.
+6. Each block does its work and sends a report to its parent (or to a linked block).
+7. The loop continues until the Organizer sends "done".
+
+### Change the main task during a run
+
+You can edit the main task while the run continues. Then the ▶ button changes to ⟳. Click it to send the new task to the Organizer. The Organizer tells its team only the changes that they need.
+
+### One-time notes to an agent
+
+In the side panel of a block, you can send a one-time note to that agent (for example, "Do not use Wikipedia"). The agent gets the note at its next step, next to its other work. If the agent has no work, the note starts its turn.
+
+### Questions from agents
+
+An agent can ask you a question with `ask_user`. Each question has one or more suggested answers. The first is the best.
+
+- **Full control:** a yellow **!** shows on the block, and the app tells you. Click the **!** to open the question in a popup. Click a suggestion, or write your own answer.
+- **Auto:** the app uses the first suggestion. It does not stop.
+
+The **!** shows only when you must do something: a question, a message to approve, a shell command to approve, or a team proposal.
 
 ### Message format
 
@@ -85,6 +121,10 @@ Agents use tool calls to send messages. Each agent gets these tools:
 | `send_task`     | Send a task to a child or a linked block. |
 | `send_report`   | Send a report to the parent or a linked block. |
 | `done`          | Organizer only. Stop the run.             |
+| `ask_user`      | Ask you a question with suggested answers. |
+| `assign_skills` | Organizer only. Assign skills (first turn). |
+| `share_context` | Organizer only. Background for all agents. |
+| `record_done`, `add_todo`, `complete_todo`, `read_memory` | Organizer only. Memory (section 11). |
 | File and code tools | See section 9.                        |
 
 The app makes sure that a block uses only the links that it is permitted to use.
@@ -93,14 +133,23 @@ The app makes sure that a block uses only the links that it is permitted to use.
 
 You select one mode in the top bar:
 
-- **Full control:** Each message stops before it goes. You read it. Then you approve, edit, or reject it.
-- **Auto:** Messages go without a stop.
+- **Full control:** Each message stops before it goes. You read it in the Actions panel. Then you approve, edit, or reject it. Questions wait for your answer.
+- **Auto:** Messages go without a stop. Questions get the first suggestion.
 
 In both modes, you have **Pause**, **Resume**, and **Stop** buttons.
 
 ## 6. Visual view
 
-- Blocks are on a canvas. You can drag them.
+- Blocks are on a canvas. You can drag them. They snap to the grid.
+- The **Arrange** button puts the blocks in a tree on the grid. The order of the children follows the drawn links, so fewer lines cross.
+- You can zoom (−, +, fit, or Ctrl+wheel).
+- Each block has a status LED:
+  - Green, blinking: working
+  - Yellow: waits for you
+  - Blue: has messages to do
+  - Red: error or limit reached
+  - Grey: idle
+- When you move the mouse over a block, a tip shows what the agent does now, in one sentence.
 - Arrows show the links. Parent-child links are solid. Links that you draw are dashed.
 - When a message moves on a link, the link becomes bright and a dot moves along the arrow. Tasks go down in one color. Reports go up in a different color.
 - A block that works now has a soft pulse.
@@ -143,9 +192,13 @@ Each block can have its own limit (tokens or $). This stops a loop that does not
   - Yellow: 60% to 85%.
   - Red: above 85%.
 - Text: used / limit (for example `120k / 500k tok`).
+- Text: the plan usage of the provider (for example `Plan 60k/100k tok`).
 - Text: the period and a live countdown to the reset (for example `5h · resets in 02:14:37`).
+- The ring shows the limit that is nearer: the block limit or the plan limit.
 
 When a block gets to its limit, the block stops and the app tells you.
+
+A block limit can never be more than the plan limit of its provider (when both use the same unit). If you enter a larger value, or if you make the plan limit smaller, the app sets the block limit to the plan limit. A block limit of 0 (no limit) also becomes the plan limit.
 
 The app counts tokens from the API responses. It calculates cost from a small price table in the code.
 
@@ -156,6 +209,7 @@ The app counts tokens from the API responses. It calculates cost from a small pr
 - **Files:** You select a project folder one time with the File System Access API. Agents can read, write, and list files in this folder only.
 - **JavaScript:** Runs in a sandbox (a Web Worker).
 - **Python:** Runs with Pyodide. The app loads Pyodide from a CDN only when an agent needs it.
+- **Browser storage:** Phones and some browsers cannot open a folder. Then you select **Use browser storage** in Settings. The files stay in the browser (IndexedDB). **Download ZIP** gives you all the files.
 
 Tools for agents:
 
@@ -198,8 +252,8 @@ The app keeps skills in `localStorage`. It also writes them to the project folde
 
 ### Skill assignment
 
-1. At the start of each project, the Organizer reads the skill list (names and one-line descriptions only).
-2. The Organizer assigns skills to all blocks below it. In this step it only assigns skills. It does not give tasks.
+1. At the start of each project, the Organizer gets the skill list (names and one-line descriptions only) in its first message.
+2. In its first turn, the Organizer assigns skills to all blocks below it (`assign_skills`), together with the other start steps (section 5).
 3. The app writes the skills of each agent to `.composer/agents/<name>.md`.
 4. Each agent gets only its skills in its context.
 
@@ -229,7 +283,14 @@ The memory is a folder in the project folder:
 2. Then it reads only the parts that it needs (for example `done.md` items 5 to 10).
 3. Tool: `read_memory(file, from, to)` reads a range of items.
 
-### Updates
+### Updates by the Organizer
+
+At important points, the Organizer updates the memory from the reports of its team:
+
+- `record_done(text, why)` adds an item to `done.md`.
+- `add_todo(text)` and `complete_todo(n)` keep `todo.md` correct.
+
+### Updates by the app
 
 The app updates the memory:
 
@@ -281,11 +342,12 @@ These settings are global and all projects share them:
 - A **+** button makes a new project. The new project starts with the default team (section 4).
 - You can rename a tab. You can close a tab. Closing a tab does not delete the project.
 
-### Projects list
+### Projects panel
 
-- A **Projects** menu lists all saved projects.
-- Select a project to open it in a tab.
-- You can delete a project from the list.
+- The **☰** button shows or hides the Projects panel on the left.
+- The panel lists all saved projects, with a status dot.
+- Click a project to open it in a tab.
+- You can make, import, and delete projects in the panel.
 
 ### Open, switch, and run
 
@@ -312,19 +374,32 @@ These settings are global and all projects share them:
 ## 14. Screen layout
 
 ```
-┌────────────────────────────────────────────────────────────┐
-│ Tabs: [Project A] [Project B] [+]                 Projects │
-├────────────────────────────────────────────────────────────┤
-│ Top bar: Task input │ Mode: Full/Auto │ ▶ ⏸ ⏹ │ Skills │ ⚙ │
-├──────────────────────────────────────────┬─────────────────┤
-│                                          │                 │
-│               Canvas                     │  Side panel     │
-│        (blocks, arrows, animation)       │  (block detail) │
-│                                          │                 │
-├──────────────────────────────────────────┴─────────────────┤
-│ Approval bar (full control mode): message preview, ✓ ✎ ✗   │
-└────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────┐
+│ ☰ Tabs: [Project A] [Project B] [+]                            │
+├────────────────────────────────────────────────────────────────┤
+│ Task box │ Mode │ ▶ ⏸ ⏹ │ ! n │ Arrange │ + Block │ Memory │ Skills │ ⚙ │
+├───────────┬────────────────────────────────┬───────────────────┤
+│ Projects  │                                │ Side panel, tabs: │
+│ panel     │            Canvas              │ - Block detail    │
+│ (hide or  │  (blocks, LEDs, !, arrows,     │ - Actions:        │
+│  show)    │   animation, zoom)             │   questions,      │
+│           │                                │   approvals,      │
+│           │                                │   team proposal   │
+└───────────┴────────────────────────────────┴───────────────────┘
 ```
+
+### Actions panel
+
+- The **!** button in the top bar shows how many items wait for you. It opens the Actions tab of the side panel.
+- The panel lists all questions, messages to approve, shell commands to approve, and the team proposal, in time order.
+- The first item is open. When you answer it, the app removes it and opens the next item.
+- You do not have to click each block.
+
+### Phones and tablets
+
+- Portrait: the top bar wraps, the side panel opens as a sheet from the bottom, dialogs fill the screen, and the canvas fits the team at the start.
+- Landscape: the side panel opens on the right, over the canvas.
+- The Projects panel opens as a drawer.
 
 ## 15. Out of scope (version 1)
 
@@ -333,7 +408,7 @@ These settings are global and all projects share them:
 - Browsers other than Chrome and Edge.
 - The local helper script (interface only).
 
-## 16. Build order
+## 16. Build order (done in version 1)
 
 1. Canvas, blocks, links, drag. Projects, tabs, save and load.
 2. Settings, providers, API calls.
