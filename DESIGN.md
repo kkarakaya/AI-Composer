@@ -118,7 +118,7 @@ In both modes, you have **Pause**, **Resume**, and **Stop** buttons.
 - Project folder (section 9).
 - Helper address for the local helper (section 9).
 - Theme.
-- **Export** and **Import** of all setup as one JSON file (team, prompts, links, skills, settings).
+- **Export** and **Import** of one project as a JSON file (section 13).
 
 ## 8. Usage and limits
 
@@ -247,16 +247,69 @@ The app keeps a pointer to the last item that it updated. The update then starts
 
 | Data                 | Location                       |
 |----------------------|--------------------------------|
-| Keys, settings       | `localStorage`                 |
-| Team, links, prompts | `localStorage` and JSON export |
+| Keys, settings       | `localStorage` (global)        |
+| Projects (team, links, prompts, run state) | `localStorage` (one entry for each project) and JSON export |
 | Skills               | `localStorage` and `.composer/` |
 | Memory               | `.composer/` in project folder |
-| Message logs         | Memory only (lost on reload). Optional save to `.composer/logs/`. |
+| Message logs         | `localStorage` in the project. Optional save to `.composer/logs/`. |
 
-## 13. Screen layout
+## 13. Projects
+
+You can have many projects. Each project is one Composer design.
+
+### Project data
+
+Each project keeps its own data:
+
+- Team: blocks, links, prompts, models, block limits
+- Project folder (section 9)
+- Skill assignments (section 10)
+- Control mode
+- Run state: where the run stopped, open tasks, message logs
+
+These settings are global and all projects share them:
+
+- API keys
+- Plan limits for each provider (section 8)
+- Skills library (section 10)
+- Theme
+
+### Tabs
+
+- Open projects show as tabs at the top of the screen.
+- Click a tab to go to that project.
+- A **+** button makes a new project. The new project starts with the default team (section 4).
+- You can rename a tab. You can close a tab. Closing a tab does not delete the project.
+
+### Projects list
+
+- A **Projects** menu lists all saved projects.
+- Select a project to open it in a tab.
+- You can delete a project from the list.
+
+### Load and switch
+
+When you open or switch to a project:
+
+1. The app saves the current project to `localStorage`.
+2. The app clears the old state from the screen and from memory.
+3. The app loads the new project.
+4. The app continues from where the project stopped. A paused run stays paused. You click **Resume** to continue.
+
+Only the project in the active tab can run. When you switch tabs, a running project pauses.
+
+### Save and export
+
+- The app saves each project to `localStorage` automatically when it changes.
+- **Export** saves the active project as one JSON file.
+- **Import** loads a JSON file as a new project.
+
+## 14. Screen layout
 
 ```
 ┌────────────────────────────────────────────────────────────┐
+│ Tabs: [Project A] [Project B] [+]                 Projects │
+├────────────────────────────────────────────────────────────┤
 │ Top bar: Task input │ Mode: Full/Auto │ ▶ ⏸ ⏹ │ Skills │ ⚙ │
 ├──────────────────────────────────────────┬─────────────────┤
 │                                          │                 │
@@ -268,16 +321,16 @@ The app keeps a pointer to the last item that it updated. The update then starts
 └────────────────────────────────────────────────────────────┘
 ```
 
-## 14. Out of scope (version 1)
+## 15. Out of scope (version 1)
 
 - More than one user.
 - Strong security for keys.
 - Browsers other than Chrome and Edge.
 - The local helper script (interface only).
 
-## 15. Build order
+## 16. Build order
 
-1. Canvas, blocks, links, drag. Save and load.
+1. Canvas, blocks, links, drag. Projects, tabs, save and load.
 2. Settings, providers, API calls.
 3. Run loop, tools, control modes.
 4. Animations, usage rings, countdowns.
