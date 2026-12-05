@@ -287,16 +287,21 @@ These settings are global and all projects share them:
 - Select a project to open it in a tab.
 - You can delete a project from the list.
 
-### Load and switch
+### Open, switch, and run
 
-When you open or switch to a project:
+- When you open a project from the list, the app loads it and continues from where it stopped. A paused run stays paused. You click **Resume** to continue.
+- Each open project keeps its own run state in memory. Thus, all open projects can run at the same time.
+- When you switch tabs, the app only changes the view. The other projects continue to run in the background.
+- When you close a tab, the app saves the project and stops its run.
+- Each tab shows a status dot:
+  - Blue pulse: running
+  - Yellow: waiting for your approval (full control mode)
+  - Green: done
+  - Red: error or limit reached
+  - Grey: idle or paused
+- The plan limits are shared. The usage of all running projects counts toward the same provider limit.
 
-1. The app saves the current project to `localStorage`.
-2. The app clears the old state from the screen and from memory.
-3. The app loads the new project.
-4. The app continues from where the project stopped. A paused run stays paused. You click **Resume** to continue.
-
-Only the project in the active tab can run. When you switch tabs, a running project pauses.
+**Limit:** The browser window must stay open. If you close or reload the window, all runs stop. When you open the app again, each project continues from its last saved state.
 
 ### Save and export
 
