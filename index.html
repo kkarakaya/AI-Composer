@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Composer</title>
+<style>
+:root{
+  --bg:#f6f7f9;--card:#fff;--ink:#1d2330;--mute:#6b7383;--line:#dfe3ea;--soft:#eef1f5;
+  --accent:#4f6bed;--task:#3b82f6;--report:#f59e0b;--ok:#16a34a;--warn:#eab308;--bad:#dc2626;--grey:#9aa3b2;
+  --shadow:0 1px 2px rgba(20,30,50,.06),0 4px 14px rgba(20,30,50,.06);
+  font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light;
+}
+[data-theme=dark]{
+  --bg:#12151b;--card:#1b2029;--ink:#e6e9ef;--mute:#8b93a3;--line:#2c3340;--soft:#232a35;
+  --accent:#7b8cff;--shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.ghost{border-color:transparent;background:transparent}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 8px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+textarea{resize:vertical;width:100%}
+label{display:block;color:var(--mute);font-size:12px;margin:10px 0 3px}
+#app{display:grid;grid-template-rows:38px 50px 1fr auto;height:100vh}
+/* tabs */
+#tabs{display:flex;align-items:center;gap:4px;padding:0 8px;border-bottom:1px solid var(--line);background:var(--soft);overflow:hidden}
+#tablist{display:flex;gap:4px;overflow-x:auto;min-width:0}
+.tab{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:8px 8px 0 0;cursor:pointer;white-space:nowrap;color:var(--mute);border:1px solid transparent;border-bottom:none;margin-top:6px}
+.tab.on{background:var(--bg);color:var(--ink);border-color:var(--line)}
+.tab .x{border:none;background:none;padding:0 4px;color:var(--mute)}
+.tab input{width:120px;padding:1px 4px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--grey);flex:none}
+.dot.running{background:var(--task);animation:dotp 1.2s infinite}
+.dot.waiting{background:var(--warn)}.dot.done{background:var(--ok)}.dot.error{background:var(--bad)}
+@keyframes dotp{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--task) 25%,transparent)}}
+.sp{flex:1}
+/* top bar */
+#topbar{display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--card)}
+#task{flex:1;min-width:120px}
+#runStatus{color:var(--mute);font-size:12px;min-width:70px}
+.sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+/* main */
+main{display:grid;grid-template-columns:1fr;min-height:0}
+main.withpanel{grid-template-columns:1fr 360px}
+#canvasWrap{overflow:auto;position:relative;min-height:0;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px}
+#canvas{position:relative}
+#links{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+#links path{fill:none;stroke:var(--grey);stroke-width:1.6;transition:stroke .3s,stroke-width .3s}
+#links path.custom{stroke-dasharray:6 5}
+#links path.hot{stroke-width:3}
+#links path.hot.task{stroke:var(--task)}#links path.hot.report{stroke:var(--report)}#links path.hot.done{stroke:var(--ok)}
+#links marker path{fill:var(--grey);stroke:none}
+#links .tmp{stroke:var(--accent);stroke-dasharray:4 4}
+.block{position:absolute;width:184px;height:100px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:8px 10px;cursor:grab;user-select:none;touch-action:none}
+.block.sel{outline:2px solid var(--accent);outline-offset:1px}
+.block.working{animation:pulse 1.6s ease-in-out infinite}
+.block.stopped{border-color:var(--bad)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 50%,transparent)}50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--accent) 0%,transparent)}}
+.bhead{display:flex;align-items:center;gap:6px}
+.bname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.role{font-size:10px;padding:1px 6px;border-radius:99px;background:var(--soft);color:var(--mute);white-space:nowrap}
+.bmodel{color:var(--mute);font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.busage{display:flex;align-items:center;gap:7px;margin-top:6px}
+.ring{width:30px;height:30px;flex:none;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:4}
+.ring .bg{stroke:var(--soft)}.ring .fg{stroke-linecap:round;transition:stroke-dashoffset .4s}
+.ut{font-size:11px;font-variant-numeric:tabular-nums}
+.cd{font-size:10px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.port{position:absolute;right:-7px;top:50%;width:13px;height:13px;border-radius:50%;background:var(--card);border:2px solid var(--accent);cursor:crosshair;transform:translateY(-50%)}
+.badge{position:absolute;top:-8px;right:10px;background:var(--task);color:#fff;border-radius:99px;font-size:10px;padding:0 6px}
+/* panel */
+#panel{border-left:1px solid var(--line);background:var(--card);overflow:auto;padding:12px 14px;display:none}
+main.withpanel #panel{display:block}
+#panel h3{margin:16px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.row{display:flex;gap:6px;align-items:center}
+.row>*{flex:1;min-width:0}
+#panel input:not([type=checkbox]),#panel select{width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;background:var(--soft);font-size:12px}
+.chip button{border:none;background:none;padding:0;color:var(--mute)}
+.log{font-size:12px;border:1px solid var(--line);border-radius:8px;max-height:340px;overflow:auto}
+.log div{padding:6px 8px;border-bottom:1px solid var(--line);white-space:pre-wrap;word-break:break-word}
+.log div:last-child{border-bottom:none}
+.log .meta{color:var(--mute);font-size:11px;display:block}
+.log .k-task .meta{color:var(--task)}.log .k-report .meta{color:var(--report)}.log .k-done .meta{color:var(--ok)}.log .k-error .meta{color:var(--bad)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:12px}
+.kv span:nth-child(odd){color:var(--mute)}
+.hint{color:var(--mute);font-size:12px}
+/* approval */
+#approval{display:none;border-top:1px solid var(--line);background:var(--card);padding:8px 12px;gap:10px;align-items:flex-start}
+#approval.on{display:flex}
+#approval .who{font-weight:600;white-space:nowrap;padding-top:6px}
+#approval textarea{flex:1;height:70px;min-height:40px}
+#approval .acts{display:flex;flex-direction:column;gap:4px}
+#approval .acts button{width:38px}
+/* modal */
+#modal{position:fixed;inset:0;background:rgba(10,15,25,.4);display:none;align-items:center;justify-content:center;z-index:10}
+#modal.on{display:flex}
+.dlg{background:var(--card);border-radius:14px;box-shadow:var(--shadow);width:min(760px,94vw);max-height:88vh;overflow:auto;padding:16px 20px}
+.dlg h2{margin:0 0 6px;font-size:16px;display:flex;align-items:center}
+.dlg h2 .sp{flex:1}
+.dlg h4{margin:18px 0 4px}
+.grid3{display:grid;grid-template-columns:110px 1fr 1fr 1fr 1fr;gap:6px;align-items:center}
+.grid3 .h{color:var(--mute);font-size:11px}
+.list{border:1px solid var(--line);border-radius:10px}
+.list>div{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.list>div:last-child{border-bottom:none}
+.list>div.on{background:var(--soft)}
+.skills{display:grid;grid-template-columns:220px 1fr;gap:14px;min-height:360px}
+.skills .list>div{cursor:pointer;flex-direction:column;align-items:flex-start;gap:0}
+/* toasts */
+#toasts{position:fixed;right:14px;top:96px;display:flex;flex-direction:column;gap:6px;z-index:20}
+.toast{background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:10px;box-shadow:var(--shadow);max-width:380px}
+.toast.err{background:var(--bad);color:#fff}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="tabs">
+    <div id="tablist"></div>
+    <button class="ghost" id="newTab" title="New project">+</button>
+    <span class="sp"></span>
+    <button class="ghost" id="projectsBtn">Projects</button>
+  </header>
+  <div id="topbar">
+    <input id="task" placeholder="Main task for the Organizer…">
+    <select id="mode" title="Control mode">
+      <option value="full">Full control</option>
+      <option value="auto">Auto</option>
+    </select>
+    <button id="runBtn" title="Run / Resume">▶</button>
+    <button id="pauseBtn" title="Pause">⏸</button>
+    <button id="stopBtn" title="Stop">⏹</button>
+    <span id="runStatus"></span>
+    <span class="sep"></span>
+    <button id="addBlockBtn" title="Add a child block to the selected block">+ Block</button>
+    <button id="memBtn" title="Update the memory in .composer/">Update memory</button>
+    <button id="skillsBtn">Skills</button>
+    <button id="settingsBtn" title="Settings">⚙</button>
+  </div>
+  <main id="main">
+    <div id="canvasWrap"><div id="canvas"><svg id="links"></svg><div id="blocks"></div></div></div>
+    <aside id="panel"></aside>
+  </main>
+  <footer id="approval"></footer>
+</div>
+<div id="modal"></div>
+<div id="toasts"></div>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+<script>
+'use strict';
+/* ================= Constants ================= */
+const PROVIDERS = {
+  anthropic: { label: 'Anthropic', models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'] },
+  openai:    { label: 'OpenAI',    models: ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'] },
+  gemini:    { label: 'Gemini',    models: ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'] },
+};
+// USD per 1M tokens: [input, output]. Unknown models cost 0.
+const PRICES = {
+  'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5], 'claude-fable-5-2': [8, 40],
+  'gpt-6.2-astra': [8, 40], 'gpt-6.2-sol': [2, 10], 'gpt-6.1-terra': [1, 5], 'gpt-6-luna': [0.1, 0.5],
+  'gemini-4-argon': [4, 20], 'gemini-3.8-flash': [0.75, 3.75], 'gemini-3.5-flash-lite': [0.3, 2.5], 'gemini-3.1-pro-preview': [2, 12],
+};
+const PERIODS = { '5h': 5 * 3600e3, '1d': 864e5, '7d': 7 * 864e5, '1M': 'month' };
+const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+const BW = 184, BH = 100;
+const MAX_STEPS = 12;           // model calls in one block activation
+const MSG_TOOLS = new Set(['send_task', 'send_report', 'done']);
+const PROMPTS = {
+  Organizer: 'Get the main task from the user. Divide it into small parts. Send each part to the correct worker with send_task. Collect the reports. When all parts are complete, call done with a short summary.',
+  Researcher: 'Find and read information (files in the project folder and the data that you get). Write short, clear notes. Send them to your parent.',
+  Builder: 'Write code and files in the project folder. Test JavaScript or Python with run_js or run_python when it helps. Report what you made.',
+  Reviewer: 'Examine the work of the team (read the files). Find errors and risks. Report a short list of problems and fixes.',
+  Worker: 'Do the task that you get. Report the result to your parent.',
+};
+const DEFAULT_SKILLS = [
+  { id: 'sk1', name: 'Clear reports', desc: 'Write short, structured reports.', body: 'Start with the result. Use short bullet points. Give file names and line numbers when you refer to code. Say what is not complete.' },
+  { id: 'sk2', name: 'Code style', desc: 'Write small, readable code.', body: 'Use small functions with clear names. Add no unnecessary dependencies. Test the code before you report.' },
+  { id: 'sk3', name: 'Review checklist', desc: 'Examine work for errors and risks.', body: 'Check: correct result, edge cases, error handling, security, and clarity. Give each problem a severity (high/medium/low) and a fix.' },
+];
+
+/* ================= Utils ================= */
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k in el && k !== 'list') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+  return el;
+}
+function fmtTok(n) { n = n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n)); }
+function fmtUsd(n) { n = n || 0; return '$' + (n < 1 ? n.toFixed(3) : n.toFixed(2)); }
+function fmtAmount(v, unit) { return unit === 'usd' ? fmtUsd(v) : fmtTok(v) + ' tok'; }
+function fmtDur(ms) { if (ms < 0) ms = 0; const s = Math.floor(ms / 1000), d = Math.floor(s / 86400); const hh = String(Math.floor(s % 86400 / 3600)).padStart(2, '0'), mm = String(Math.floor(s % 3600 / 60)).padStart(2, '0'), ss = String(s % 60).padStart(2, '0'); return (d ? d + 'd ' : '') + `${hh}:${mm}:${ss}`; }
+function fmtTime(t) { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+function trunc(s, n) { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + `… [${s.length - n} more chars]` : s; }
+function toast(msg, kind) { const t = h('div', { class: 'toast ' + (kind || '') }, msg); $('#toasts').append(t); setTimeout(() => t.remove(), kind === 'err' ? 7000 : 3500); }
+function download(name, text) { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'agent'; }
+function parseJsonLoose(text) {
+  const m = String(text).match(/```(?:json)?\s*([\s\S]*?)```/); const s = m ? m[1] : text;
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  return JSON.parse(a >= 0 ? s.slice(a, b + 1) : s);
+}
+
+/* ================= Storage ================= */
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('aic.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('aic.' + k, JSON.stringify(v)); return true; } catch (e) { toast('Save failed: browser storage is full. Export the project and delete old logs.', 'err'); return false; } },
+  del(k) { localStorage.removeItem('aic.' + k); },
+};
+const idb = (() => {
+  let dbp;
+  const db = () => dbp ||= new Promise((res, rej) => { const r = indexedDB.open('aic', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const op = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('h', mode); const r = fn(t.objectStore('h')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
+  return { get: k => op('readonly', s => s.get(k)), set: (k, v) => op('readwrite', s => s.put(v, k)), del: k => op('readwrite', s => s.delete(k)) };
+})();
+
+const DEFAULT_SETTINGS = {
+  keys: { anthropic: '', openai: '', gemini: '' },
+  plans: { anthropic: { value: 0, unit: 'tok', period: '5h', start: '' }, openai: { value: 0, unit: 'usd', period: '1M', start: '' }, gemini: { value: 0, unit: 'usd', period: '1M', start: '' } },
+  usage: {},
+  helper: { url: 'http://localhost:7777', token: '' },
+  theme: 'system',
+};
+let settings = Object.assign(structuredClone(DEFAULT_SETTINGS), LS.get('settings', {}));
+for (const k of Object.keys(DEFAULT_SETTINGS.plans)) settings.plans[k] = Object.assign({}, DEFAULT_SETTINGS.plans[k], settings.plans[k]);
+let skills = LS.get('skills', DEFAULT_SKILLS);
+let index = LS.get('projects', []);      // [{id, name, updated}]
+let openTabs = LS.get('tabs', []);       // [id]
+let activeId = LS.get('active', null);
+const projects = new Map();              // id -> project (loaded)
+const handles = new Map();               // id -> FileSystemDirectoryHandle
+const RT = new Map();                    // id -> runtime state (not saved)
+const selection = new Map();             // id -> selected block id
+const saveSettings = () => LS.set('settings', settings);
+const saveSkills = () => LS.set('skills', skills);
+const saveTabs = () => { LS.set('tabs', openTabs); LS.set('active', activeId); };
+const saveIndex = () => LS.set('projects', index);
+
+/* ================= Project model ================= */
+function mkBlock(name, role, x, y, parent, model, prompt) {
+  return { id: uid(), name, role, provider: providerOf(model), model, prompt: prompt || PROMPTS[role] || PROMPTS.Worker, skills: [], limit: { value: 500000, unit: 'tok' }, x, y, parent: parent || null, usage: { in: 0, out: 0, tok: 0, usd: 0 }, log: [] };
+}
+function providerOf(model) { for (const [k, v] of Object.entries(PROVIDERS)) if (v.models.includes(model)) return k; return model.startsWith('gpt') || /^o\d/.test(model) ? 'openai' : model.startsWith('gemini') ? 'gemini' : 'anthropic'; }
+function freshRun() { return { status: 'idle', error: '', inbox: {}, outbox: [], conv: {}, nudges: 0, rr: 0, started: 0, memDue: false }; }
+function newProject(name) {
+  const p = { id: uid(), name, v: 1, mode: 'full', task: '', blocks: [], links: [], folder: '', skillsAssigned: false, memPtr: 0, seq: 0, log: [], run: freshRun() };
+  const org = mkBlock('Organizer', 'Organizer', 420, 50, null, 'claude-opus-5-5');
+  p.blocks.push(org,
+    mkBlock('Researcher', 'Researcher', 150, 250, org.id, 'claude-sonnet-5-5'),
+    mkBlock('Builder', 'Builder', 420, 250, org.id, 'claude-sonnet-5-5'),
+    mkBlock('Reviewer', 'Reviewer', 690, 250, org.id, 'claude-sonnet-5-5'));
+  return p;
+}
+const blockById = (p, id) => p.blocks.find(b => b.id === id);
+const blockByName = (p, n) => p.blocks.find(b => b.name.toLowerCase() === String(n || '').trim().toLowerCase());
+const childrenOf = (p, b) => p.blocks.filter(x => x.parent === b.id);
+const linkedOf = (p, b) => p.links.filter(l => l.a === b.id || l.b === b.id).map(l => blockById(p, l.a === b.id ? l.b : l.a)).filter(Boolean);
+const rootOf = p => p.blocks.find(b => !b.parent && b.role === 'Organizer') || p.blocks.find(b => !b.parent);
+function descendants(p, b) { const out = []; const walk = x => childrenOf(p, x).forEach(c => { out.push(c); walk(c); }); walk(b); return out; }
+function uniqueName(p, base, selfId) { let n = base.trim() || 'Block', i = 2; while (p.blocks.some(b => b.id !== selfId && b.name.toLowerCase() === n.toLowerCase())) n = `${base.trim()} ${i++}`; return n; }
+
+function loadProject(id) {
+  if (projects.has(id)) return projects.get(id);
+  const p = LS.get('p.' + id, null); if (!p) return null;
+  const st = p.run?.status;
+  if (st === 'running' || st === 'waiting') { p.run.status = 'paused'; }   // reload stops runs; continue with Resume
+  projects.set(id, p);
+  idb.get(id).then(hd => { if (hd) handles.set(id, hd); }).catch(() => {});
+  return p;
+}
+const saveTimers = new Map();
+function saveProject(p, now) {
+  clearTimeout(saveTimers.get(p.id));
+  const doit = () => {
+    LS.set('p.' + p.id, p);
+    const e = index.find(x => x.id === p.id);
+    if (e) { e.name = p.name; e.updated = Date.now(); } else index.push({ id: p.id, name: p.name, updated: Date.now() });
+    saveIndex();
+  };
+  if (now) doit(); else saveTimers.set(p.id, setTimeout(doit, 400));
+}
+const cur = () => projects.get(activeId);
+function rt(p) { let r = RT.get(p.id); if (!r) { r = { loop: false, ctrl: null, working: null, waiters: [], shell: null, helper: false, py: null }; RT.set(p.id, r); } return r; }
+
+/* ================= Usage & limits ================= */
+function priceOf(model) { if (PRICES[model]) return PRICES[model]; const k = Object.keys(PRICES).find(k => model.startsWith(k)); return k ? PRICES[k] : [0, 0]; }
+function periodBounds(plan) {
+  if (!plan || !plan.start) return null;
+  const start = Date.parse(plan.start); if (isNaN(start)) return null;
+  const now = Date.now(), len = PERIODS[plan.period];
+  if (!len) return null;
+  if (len === 'month') {
+    let s = new Date(start), n = 0;
+    const at = k => { const d = new Date(start); d.setMonth(d.getMonth() + k); return d.getTime(); };
+    if (now < start) return { s: at(-1), e: start };
+    while (at(n + 1) <= now) n++;
+    return { s: at(n), e: at(n + 1) };
+  }
+  const k = Math.floor((now - start) / len);
+  return { s: start + k * len, e: start + (k + 1) * len };
+}
+function provUsage(prov) {
+  const pb = periodBounds(settings.plans[prov]); const s = pb ? pb.s : 0;
+  let u = settings.usage[prov];
+  if (!u || u.start !== s) u = settings.usage[prov] = { start: s, tok: 0, usd: 0 };
+  return u;
+}
+function addUsage(p, b, u) {
+  const pr = priceOf(b.model), usd = (u.in * pr[0] + u.out * pr[1]) / 1e6;
+  b.usage.in += u.in; b.usage.out += u.out; b.usage.tok += u.in + u.out; b.usage.usd += usd;
+  const pu = provUsage(b.provider); pu.tok += u.in + u.out; pu.usd += usd; saveSettings();
+  touch(p, b);
+}
+function blockUsed(b) { return b.limit.unit === 'usd' ? b.usage.usd : b.usage.tok; }
+function limitProblem(b) {
+  if (b.limit.value > 0 && blockUsed(b) >= b.limit.value) return `${b.name} reached its limit (${fmtAmount(b.limit.value, b.limit.unit)}).`;
+  const plan = settings.plans[b.provider];
+  if (plan && plan.value > 0) { const u = provUsage(b.provider); if ((plan.unit === 'usd' ? u.usd : u.tok) >= plan.value) return `${PROVIDERS[b.provider].label} plan limit reached. It resets at the next period.`; }
+  return '';
+}
+
+/* ================= Providers ================= */
+// Neutral conversation format:
+//  {role:'user'|'assistant', content:[{type:'text',text}|{type:'tool_use',id,name,input}|{type:'tool_result',id,name,content,is_error}], raw?}
+function mergeConv(conv) {
+  const out = [];
+  for (const m of conv) {
+    const last = out[out.length - 1];
+    if (last && last.role === m.role && m.role === 'user') last.content = [...last.content, ...m.content];
+    else out.push({ ...m, content: [...m.content] });
+  }
+  return out;
+}
+function repairConv(conv) {
+  // Every tool_use must have a tool_result in the next message.
+  const last = conv[conv.length - 1];
+  if (last && last.role === 'assistant') {
+    const uses = last.content.filter(c => c.type === 'tool_use');
+    if (uses.length) conv.push({ role: 'user', content: uses.map(u => ({ type: 'tool_result', id: u.id, name: u.name, content: 'Interrupted. The tool did not run.', is_error: true })) });
+  }
+}
+async function httpJson(url, opts, signal) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { ...opts, signal });
+    if (res.ok) return res.json();
+    let msg = res.statusText; try { const j = await res.json(); msg = j.error?.message || j.error?.status || JSON.stringify(j).slice(0, 300); } catch { }
+    if ((res.status === 429 || res.status >= 500) && attempt < 2) { await sleep(1500 * (attempt + 1) ** 2); continue; }
+    throw new Error(`API error ${res.status}: ${msg}`);
+  }
+}
+async function callModel(b, system, conv, tools, signal) {
+  const key = settings.keys[b.provider];
+  if (!key) throw new Error(`No API key for ${PROVIDERS[b.provider]?.label || b.provider}. Add it in Settings.`);
+  const fn = { anthropic: callAnthropic, openai: callOpenAI, gemini: callGemini }[b.provider];
+  if (!fn) throw new Error('Unknown provider: ' + b.provider);
+  return fn(key, b.model, system, mergeConv(conv), tools, signal);
+}
+async function callAnthropic(key, model, system, conv, tools, signal) {
+  const messages = conv.map(m => ({
+    role: m.role,
+    content: m.role === 'assistant' && m.raw?.p === 'anthropic' ? m.raw.content : m.content.map(c =>
+      c.type === 'text' ? { type: 'text', text: c.text || ' ' } :
+      c.type === 'tool_use' ? { type: 'tool_use', id: c.id, name: c.name, input: c.input || {} } :
+      { type: 'tool_result', tool_use_id: c.id, content: c.content || '(empty)', ...(c.is_error ? { is_error: true } : {}) }),
+  }));
+  const body = { model, max_tokens: 16000, system, messages };
+  if (tools.length) body.tools = tools.map(t => ({ name: t.name, description: t.description, input_schema: t.schema }));
+  const j = await httpJson('https://api.anthropic.com/v1/messages', {
+    method: 'POST', body: JSON.stringify(body),
+    headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+  }, signal);
+  const content = [];
+  for (const c of j.content || []) {
+    if (c.type === 'text' && c.text) content.push({ type: 'text', text: c.text });
+    if (c.type === 'tool_use') content.push({ type: 'tool_use', id: c.id, name: c.name, input: c.input || {} });
+  }
+  if (j.stop_reason === 'refusal') content.push({ type: 'text', text: '(The model declined this request.)' });
+  const u = j.usage || {};
+  return { message: { role: 'assistant', content, raw: { p: 'anthropic', content: j.content } }, usage: { in: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), out: u.output_tokens || 0 } };
+}
+async function callOpenAI(key, model, system, conv, tools, signal) {
+  const messages = [{ role: 'system', content: system }];
+  for (const m of conv) {
+    if (m.role === 'user') {
+      for (const c of m.content) if (c.type === 'tool_result') messages.push({ role: 'tool', tool_call_id: c.id, content: c.content || '(empty)' });
+      const text = m.content.filter(c => c.type === 'text').map(c => c.text).join('\n\n');
+      if (text) messages.push({ role: 'user', content: text });
+    } else {
+      const text = m.content.filter(c => c.type === 'text').map(c => c.text).join('\n\n');
+      const uses = m.content.filter(c => c.type === 'tool_use');
+      const msg = { role: 'assistant', content: text || null };
+      if (uses.length) msg.tool_calls = uses.map(u => ({ id: u.id, type: 'function', function: { name: u.name, arguments: JSON.stringify(u.input || {}) } }));
+      messages.push(msg);
+    }
+  }
+  const body = { model, messages, max_completion_tokens: 16000 };
+  if (tools.length) body.tools = tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
+  const j = await httpJson('https://api.openai.com/v1/chat/completions', {
+    method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+  }, signal);
+  const m = j.choices?.[0]?.message || {}, content = [];
+  if (m.content) content.push({ type: 'text', text: m.content });
+  if (m.refusal) content.push({ type: 'text', text: '(The model declined: ' + m.refusal + ')' });
+  for (const tc of m.tool_calls || []) { let input = {}; try { input = JSON.parse(tc.function.arguments || '{}'); } catch { input = { _raw: tc.function.arguments }; } content.push({ type: 'tool_use', id: tc.id, name: tc.function.name, input }); }
+  return { message: { role: 'assistant', content }, usage: { in: j.usage?.prompt_tokens || 0, out: j.usage?.completion_tokens || 0 } };
+}
+async function callGemini(key, model, system, conv, tools, signal) {
+  const contents = conv.map(m => ({
+    role: m.role === 'user' ? 'user' : 'model',
+    parts: m.role === 'assistant' && m.raw?.p === 'gemini' ? m.raw.parts : m.content.map(c =>
+      c.type === 'text' ? { text: c.text || ' ' } :
+      c.type === 'tool_use' ? { functionCall: { name: c.name, args: c.input || {} } } :
+      { functionResponse: { name: c.name, response: { result: c.content || '(empty)' } } }),
+  }));
+  const body = { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: 16000 } };
+  if (tools.length) body.tools = [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, parameters: t.schema })) }];
+  const j = await httpJson(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+    method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' },
+  }, signal);
+  const parts = j.candidates?.[0]?.content?.parts || [], content = [];
+  for (const pt of parts) {
+    if (pt.text && !pt.thought) content.push({ type: 'text', text: pt.text });
+    if (pt.functionCall) content.push({ type: 'tool_use', id: 'g' + uid(), name: pt.functionCall.name, input: pt.functionCall.args || {} });
+  }
+  const u = j.usageMetadata || {};
+  return { message: { role: 'assistant', content, raw: { p: 'gemini', parts } }, usage: { in: u.promptTokenCount || 0, out: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) } };
+}
+
+/* ================= Folder (File System Access API) ================= */
+async function ensurePerm(p, ask) {
+  const hd = handles.get(p.id); if (!hd) return null;
+  try {
+    let st = await hd.queryPermission({ mode: 'readwrite' });
+    if (st !== 'granted' && ask) st = await hd.requestPermission({ mode: 'readwrite' });
+    return st === 'granted' ? hd : null;
+  } catch { return null; }
+}
+async function pickFolder(p) {
+  if (!window.showDirectoryPicker) return toast('This browser has no File System Access API. Use Chrome or Edge.', 'err');
+  try {
+    const hd = await window.showDirectoryPicker({ mode: 'readwrite' });
+    handles.set(p.id, hd); await idb.set(p.id, hd); p.folder = hd.name; touch(p);
+    toast('Project folder: ' + hd.name);
+    writeSkillsIndex(p);
+  } catch (e) { if (e.name !== 'AbortError') toast(e.message, 'err'); }
+}
+function splitPath(path) {
+  const parts = String(path || '').replace(/\\/g, '/').split('/').filter(x => x && x !== '.');
+  if (parts.some(x => x === '..') || /^[a-z]:/i.test(parts[0] || '')) throw new Error('Path must stay in the project folder.');
+  return parts;
+}
+async function dirOf(root, parts, create) { let d = root; for (const x of parts) d = await d.getDirectoryHandle(x, { create }); return d; }
+async function fsRead(root, path) { const parts = splitPath(path); if (!parts.length) throw new Error('No file name.'); const d = await dirOf(root, parts.slice(0, -1), false); const f = await (await d.getFileHandle(parts.at(-1))).getFile(); return f.text(); }
+async function fsWrite(root, path, text) { const parts = splitPath(path); if (!parts.length) throw new Error('No file name.'); const d = await dirOf(root, parts.slice(0, -1), true); const w = await (await d.getFileHandle(parts.at(-1), { create: true })).createWritable(); await w.write(text); await w.close(); }
+async function fsList(root, path) {
+  const out = []; const start = await dirOf(root, splitPath(path), false);
+  const walk = async (d, pre, depth) => {
+    for await (const [name, hd] of d.entries()) {
+      if (out.length >= 400) return;
+      if (name === '.git' || name === 'node_modules') continue;
+      if (hd.kind === 'directory') { out.push(pre + name + '/'); if (depth < 4) await walk(hd, pre + name + '/', depth + 1); }
+      else out.push(pre + name);
+    }
+  };
+  await walk(start, '', 0); return out.sort().join('\n') || '(empty)';
+}
+async function readComposer(p, file) { const root = await ensurePerm(p, false); if (!root) return ''; try { return await fsRead(root, '.composer/' + file); } catch { return ''; } }
+async function writeComposer(p, file, text) { const root = await ensurePerm(p, false); if (!root) return false; try { await fsWrite(root, '.composer/' + file, text); return true; } catch (e) { toast('Write failed: ' + e.message, 'err'); return false; } }
+function writeSkillsIndex(p) { if (handles.has(p.id)) writeComposer(p, 'skills.md', '# Skills\n\n' + skills.map(s => `- **${s.name}**: ${s.desc}`).join('\n') + '\n'); }
+function writeAgentSkills(p) {
+  if (!handles.has(p.id)) return;
+  for (const b of p.blocks) {
+    const list = b.skills.map(id => skills.find(s => s.id === id)).filter(Boolean);
+    writeComposer(p, `agents/${slug(b.name)}.md`, `# ${b.name} (${b.role})\n\n` + (list.length ? list.map(s => `## ${s.name}\n${s.desc}\n\n${s.body}\n`).join('\n') : 'No skills.\n'));
+  }
+}
+
+/* ================= Sandboxes ================= */
+function runJs(code, ms = 10000) {
+  const src = '(' + function () {
+    self.onmessage = async e => {
+      const out = []; const log = (...a) => out.push(a.map(x => typeof x === 'string' ? x : (() => { try { return JSON.stringify(x); } catch { return String(x); } })()).join(' '));
+      self.console = { log, info: log, warn: log, error: log, debug: log };
+      try { const r = await (0, eval)('(async()=>{\n' + e.data + '\n})()'); postMessage({ ok: true, out: out.join('\n'), result: r === undefined ? '' : (() => { try { return JSON.stringify(r); } catch { return String(r); } })() }); }
+      catch (err) { postMessage({ ok: false, out: out.join('\n'), error: String(err && err.stack || err) }); }
+    };
+  }.toString() + ')()';
+  return new Promise(res => {
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const w = new Worker(url); setTimeout(() => URL.revokeObjectURL(url), ms + 1000);
+    const t = setTimeout(() => { w.terminate(); res({ err: true, text: `Timeout after ${ms / 1000} s. The worker was stopped.` }); }, ms);
+    w.onmessage = e => { clearTimeout(t); w.terminate(); const d = e.data; res({ err: !d.ok, text: [d.out, d.ok ? (d.result ? 'Return value: ' + d.result : '') : 'Error: ' + d.error].filter(Boolean).join('\n') || '(no output)' }); };
+    w.onerror = e => { clearTimeout(t); w.terminate(); res({ err: true, text: 'Error: ' + e.message }); };
+    w.postMessage(code);
+  });
+}
+let pyWorker = null, pyReady = false;
+function runPython(code) {
+  if (!pyWorker) {
+    const src = '(' + function (URLBASE) {
+      importScripts(URLBASE + 'pyodide.js'); let py = null;
+      self.onmessage = async e => {
+        let out = [];
+        try {
+          if (!py) py = await loadPyodide({ indexURL: URLBASE });
+          py.setStdout({ batched: s => out.push(s) }); py.setStderr({ batched: s => out.push(s) });
+          await py.loadPackagesFromImports(e.data);
+          const r = await py.runPythonAsync(e.data);
+          postMessage({ ok: true, out: out.join('\n'), result: r == null ? '' : String(r) });
+        } catch (err) { postMessage({ ok: false, out: out.join('\n'), error: String(err) }); }
+      };
+    }.toString() + ')(' + JSON.stringify(PYODIDE_URL) + ')';
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    pyWorker = new Worker(url); pyReady = false;
+  }
+  const w = pyWorker, ms = pyReady ? 60000 : 180000;
+  return new Promise(res => {
+    const t = setTimeout(() => { w.terminate(); pyWorker = null; res({ err: true, text: `Timeout after ${ms / 1000} s. Python was stopped.` }); }, ms);
+    w.onmessage = e => { clearTimeout(t); pyReady = true; const d = e.data; res({ err: !d.ok, text: [d.out, d.ok ? (d.result ? 'Result: ' + d.result : '') : d.error].filter(Boolean).join('\n') || '(no output)' }); };
+    w.onerror = e => { clearTimeout(t); w.terminate(); pyWorker = null; res({ err: true, text: 'Python failed to load: ' + (e.message || 'network error') }); };
+    w.postMessage(code);
+  });
+}
+async function pingHelper() {
+  const url = settings.helper.url; if (!url) return false;
+  try { const c = new AbortController(); setTimeout(() => c.abort(), 1500); await fetch(url, { method: 'GET', signal: c.signal }); return true; } catch { return false; }
+}
+async function runShell(cmd, cwd) {
+  const j = await httpJson(settings.helper.url.replace(/\/$/, '') + '/run', {
+    method: 'POST', body: JSON.stringify({ cmd, cwd: cwd || '' }),
+    headers: { 'content-type': 'application/json', ...(settings.helper.token ? { authorization: 'Bearer ' + settings.helper.token } : {}) },
+  });
+  return { err: j.code !== 0, text: `exit code ${j.code}\n${trunc(j.stdout || '', 20000)}${j.stderr ? '\nstderr:\n' + trunc(j.stderr, 8000) : ''}` };
+}
+
+/* ================= Tools for agents ================= */
+const S = (props, req) => ({ type: 'object', properties: props, required: req || Object.keys(props) });
+function toolsFor(p, b) {
+  const t = [], r = rt(p), root = rootOf(p), isRoot = root && root.id === b.id, hasFolder = handles.has(p.id);
+  const parent = blockById(p, b.parent), kids = childrenOf(p, b), links = linkedOf(p, b);
+  const down = [...kids, ...links].map(x => x.name), up = [...(parent ? [parent] : []), ...links].map(x => x.name);
+  if (down.length) t.push({ name: 'send_task', description: 'Send a task to a child block or a linked block.', schema: S({ to: { type: 'string', enum: [...new Set(down)], description: 'Block name' }, text: { type: 'string', description: 'The task' } }) });
+  if (up.length) t.push({ name: 'send_report', description: 'Send a report to your parent or a linked block.', schema: S({ to: { type: 'string', enum: [...new Set(up)], description: 'Block name' }, text: { type: 'string', description: 'The report' } }) });
+  if (isRoot) t.push({ name: 'done', description: 'Stop the run. Use only when the main task is complete.', schema: S({ summary: { type: 'string', description: 'Short final summary for the user' } }) });
+  if (hasFolder) {
+    t.push({ name: 'read_file', description: 'Read a text file in the project folder.', schema: S({ path: { type: 'string', description: 'Relative path' } }) });
+    t.push({ name: 'write_file', description: 'Write (create or replace) a text file in the project folder.', schema: S({ path: { type: 'string', description: 'Relative path' }, content: { type: 'string' } }) });
+    t.push({ name: 'list_files', description: 'List files in the project folder (recursive).', schema: S({ path: { type: 'string', description: 'Relative folder path. Empty for the root.' } }, []) });
+  }
+  t.push({ name: 'run_js', description: 'Run JavaScript in a sandbox (Web Worker, no DOM, 10 s limit). Use console.log or return a value.', schema: S({ code: { type: 'string' } }) });
+  t.push({ name: 'run_python', description: 'Run Python with Pyodide (loads on first use). No access to the project folder. print() output is returned.', schema: S({ code: { type: 'string' } }) });
+  if (r.helper) t.push({ name: 'run_shell', description: 'Run a shell command on the user computer through the local helper.', schema: S({ cmd: { type: 'string' }, cwd: { type: 'string', description: 'Working folder (optional)' } }, ['cmd']) });
+  if (isRoot && hasFolder) {
+    t.push({ name: 'read_memory', description: 'Read items from a memory file in .composer/. For done.md and todo.md, give a range of item numbers.', schema: S({ file: { type: 'string', enum: ['summary.md', 'done.md', 'todo.md', 'skills.md'] }, from: { type: 'integer' }, to: { type: 'integer' } }, ['file']) });
+    t.push({ name: 'add_todo', description: 'Add an open item to .composer/todo.md.', schema: S({ text: { type: 'string' } }) });
+    t.push({ name: 'complete_todo', description: 'Mark a todo item as complete (by number).', schema: S({ n: { type: 'integer' } }) });
+  }
+  return t;
+}
+function systemFor(p, b) {
+  const root = rootOf(p), isRoot = root && root.id === b.id;
+  const parent = blockById(p, b.parent), kids = childrenOf(p, b), links = linkedOf(p, b);
+  const sk = b.skills.map(id => skills.find(s => s.id === id)).filter(Boolean);
+  const L = [
+    `You are "${b.name}" (role: ${b.role}) in a team of AI agents. The app "AI Composer" connects the team.`,
+    '', 'Your task:', b.prompt, '', 'Team:',
+    parent ? `- Parent: ${parent.name}. Send reports to it with send_report.` : '- You have no parent. You get the main task from the user.',
+    kids.length ? `- Children: ${kids.map(k => `${k.name} (${k.role})`).join(', ')}. Send tasks to them with send_task.` : '- Children: none.',
+    links.length ? `- Linked blocks (you can send tasks and reports to them): ${links.map(k => k.name).join(', ')}.` : '',
+    '', 'Rules:',
+    '- You can speak only to the blocks above, and only with the tools.',
+    '- Keep messages short and clear. Include the facts that the receiver needs.',
+    '- When you send tasks, stop your turn. The reports come back to you later as new messages.',
+    parent ? '- When your part is complete, send one report to your parent with send_report. Then stop.' : '',
+    isRoot ? '- When the main task is complete, call done with a short final summary.' : '',
+    handles.has(p.id) ? '- Files: use read_file, write_file and list_files. Paths are relative to the project folder.' : '- No project folder is selected, so you have no file tools.',
+    isRoot && handles.has(p.id) ? '- Memory: the memory summary is in your first message. Use read_memory to read only the parts that you need. Use add_todo and complete_todo for open items.' : '',
+  ];
+  if (sk.length) L.push('', 'Your skills:', ...sk.map(s => `## ${s.name}\n${s.body}`));
+  return L.filter(x => x !== '').join('\n').replace(/\nTeam:/, '\n\nTeam:').replace(/\nRules:/, '\n\nRules:');
+}
+function memItems(text) { const items = []; for (const line of String(text).split('\n')) { const m = line.match(/^(\d+)\.\s+(.*)$/); if (m) items.push({ n: +m[1], line }); } return items; }
+async function runTool(p, b, call) {
+  const a = call.input || {}, r = rt(p);
+  try {
+    switch (call.name) {
+      case 'send_task': case 'send_report': {
+        const kind = call.name === 'send_task' ? 'task' : 'report';
+        const to = blockByName(p, a.to);
+        const allowed = kind === 'task' ? [...childrenOf(p, b), ...linkedOf(p, b)] : [...(b.parent ? [blockById(p, b.parent)] : []), ...linkedOf(p, b)];
+        if (!to || !allowed.some(x => x.id === to.id)) return { err: true, text: `Not permitted. You can send a ${kind} only to: ${allowed.map(x => x.name).join(', ') || 'nobody'}.` };
+        if (!a.text) return { err: true, text: 'The text is empty.' };
+        queueMsg(p, { id: uid(), from: b.id, to: to.id, kind, text: String(a.text) });
+        return { text: p.mode === 'full' ? `Queued for the user's approval, then it goes to ${to.name}.` : `Sent to ${to.name}.` };
+      }
+      case 'done': {
+        if (rootOf(p)?.id !== b.id) return { err: true, text: 'Only the Organizer can call done.' };
+        queueMsg(p, { id: uid(), from: b.id, to: 'user', kind: 'done', text: String(a.summary || 'Done.') });
+        return { text: 'The run will stop.' };
+      }
+      case 'read_file': { const root = await needFolder(p); return { text: trunc(await fsRead(root, a.path), 60000) }; }
+      case 'write_file': { const root = await needFolder(p); await fsWrite(root, a.path, String(a.content ?? '')); return { text: `Wrote ${a.path} (${String(a.content ?? '').length} chars).` }; }
+      case 'list_files': { const root = await needFolder(p); return { text: await fsList(root, a.path || '') }; }
+      case 'run_js': return runJs(String(a.code || ''));
+      case 'run_python': logTo(p, b, { dir: 'note', kind: 'tool', text: 'Python: loading Pyodide if necessary…' }); return runPython(String(a.code || ''));
+      case 'run_shell': {
+        if (!r.helper) return { err: true, text: 'The local helper is not available.' };
+        let cmd = String(a.cmd || '');
+        if (p.mode === 'full') {
+          const res = await askShell(p, b, cmd, a.cwd);
+          if (!res.ok) return { err: true, text: 'The user rejected this command.' };
+          cmd = res.cmd;
+        }
+        return runShell(cmd, a.cwd);
+      }
+      case 'read_memory': {
+        const text = await readComposer(p, a.file);
+        if (!text) return { text: `(${a.file} is empty or does not exist)` };
+        if ((a.file === 'done.md' || a.file === 'todo.md') && (a.from || a.to)) {
+          const from = a.from || 1, to = a.to || Infinity;
+          return { text: memItems(text).filter(i => i.n >= from && i.n <= to).map(i => i.line).join('\n') || '(no items in this range)' };
+        }
+        return { text: trunc(text, 12000) };
+      }
+      case 'add_todo': {
+        const t = await readComposer(p, 'todo.md'); const n = Math.max(0, ...memItems(t).map(i => i.n)) + 1;
+        await writeComposer(p, 'todo.md', (t ? t.replace(/\n*$/, '\n') : '# Todo\n\n') + `${n}. ${a.text}\n`);
+        return { text: `Added todo item ${n}.` };
+      }
+      case 'complete_todo': {
+        const t = await readComposer(p, 'todo.md');
+        const lines = t.split('\n'); const i = lines.findIndex(l => l.startsWith(a.n + '. '));
+        if (i < 0) return { err: true, text: `Todo item ${a.n} not found.` };
+        const item = lines[i].replace(/^\d+\.\s+/, '');
+        lines.splice(i, 1); await writeComposer(p, 'todo.md', lines.join('\n'));
+        p.run.memDue = `Todo item complete: ${item}`;
+        return { text: `Item ${a.n} is complete. The memory will be updated.` };
+      }
+      default: return { err: true, text: 'Unknown tool: ' + call.name };
+    }
+  } catch (e) { return { err: true, text: 'Error: ' + e.message }; }
+}
+async function needFolder(p) { const root = await ensurePerm(p, false); if (!root) throw new Error('No access to the project folder. Select it in Settings, then click Resume.'); return root; }
+function askShell(p, b, cmd, cwd) {
+  return new Promise(res => {
+    const r = rt(p); r.shell = { from: b.id, cmd, cwd, resolve: v => { r.shell = null; if (p.run.status === 'waiting') setStatus(p, 'running'); touch(p); res(v); } };
+    setStatus(p, 'waiting'); touch(p);
+  });
+}
+
+/* ================= Messages ================= */
+function logTo(p, b, e) {
+  e.t = Date.now(); b.log.push(e); if (b.log.length > 300) b.log.splice(0, b.log.length - 300);
+  if (p.id === activeId && selection.get(p.id) === b.id) renderPanelLog();
+}
+function projLog(p, e) {
+  p.seq = (p.seq || 0) + 1; p.log.push({ n: p.seq, t: Date.now(), ...e });
+  if (p.log.length > 1000) p.log.splice(0, p.log.length - 1000);
+}
+const nameOf = (p, id) => id === 'user' ? 'You' : id === 'app' ? 'App' : (blockById(p, id)?.name || '?');
+function queueMsg(p, msg) {
+  const from = blockById(p, msg.from);
+  if (from) logTo(p, from, { dir: 'out', kind: msg.kind, peer: nameOf(p, msg.to), text: msg.text });
+  if (p.mode === 'full') { p.run.outbox.push(msg); touch(p); } else dispatch(p, msg);
+}
+function dispatch(p, msg) {
+  projLog(p, { from: nameOf(p, msg.from), to: nameOf(p, msg.to), kind: msg.kind, text: trunc(msg.text, 2000) });
+  if (msg.kind === 'done') { animateMsg(p, msg.from, null, 'done'); finishRun(p, msg.text); return; }
+  if (msg.from !== 'user' && msg.from !== 'app') animateMsg(p, msg.from, msg.to, msg.kind);
+  (p.run.inbox[msg.to] ||= []).push(msg);
+  const to = blockById(p, msg.to);
+  if (to) logTo(p, to, { dir: 'in', kind: msg.kind, peer: nameOf(p, msg.from), text: msg.text });
+  touch(p);
+}
+function fmtIncoming(p, m) {
+  if (m.from === 'user') return `[Main task from the user]\n${m.text}`;
+  if (m.from === 'app') return `[Note from the app]\n${m.text}`;
+  return `[${m.kind === 'task' ? 'Task' : 'Report'} from ${nameOf(p, m.from)}]\n${m.text}`;
+}
+function approve(p, edited) {
+  const r = rt(p);
+  if (r.shell) { r.shell.resolve({ ok: true, cmd: edited ?? r.shell.cmd }); return; }
+  const msg = p.run.outbox.shift(); if (!msg) return;
+  if (edited != null && edited !== msg.text) { msg.text = edited; msg.edited = true; }
+  dispatch(p, msg); wake(p); touch(p);
+}
+function reject(p) {
+  const r = rt(p);
+  if (r.shell) { r.shell.resolve({ ok: false }); return; }
+  const msg = p.run.outbox.shift(); if (!msg) return;
+  const from = blockById(p, msg.from);
+  projLog(p, { from: 'You', to: nameOf(p, msg.from), kind: 'note', text: 'Rejected: ' + trunc(msg.text, 300) });
+  if (from) (p.run.inbox[from.id] ||= []).push({ id: uid(), from: 'app', to: from.id, kind: 'note', text: msg.kind === 'done' ? 'The user rejected "done". The work is not complete. Continue.' : `The user rejected your ${msg.kind} to ${nameOf(p, msg.to)}:\n"${trunc(msg.text, 300)}"\nChange your approach.` });
+  if (from) logTo(p, from, { dir: 'note', kind: 'error', text: `Rejected by you: ${msg.kind} to ${nameOf(p, msg.to)}` });
+  wake(p); touch(p);
+}
+
+/* ================= Run loop ================= */
+function wake(p) { const r = rt(p); r.waiters.splice(0).forEach(f => f()); }
+const waitWake = p => new Promise(res => rt(p).waiters.push(res));
+function setStatus(p, st, err) { p.run.status = st; if (err != null) p.run.error = err; touch(p); }
+const isActive = p => p.run.status === 'running' || p.run.status === 'waiting';
+const hasWork = p => p.run.outbox.length > 0 || Object.values(p.run.inbox).some(q => q.length);
+
+async function startRun(p) {
+  const hd = handles.get(p.id);
+  const permP = hd ? ensurePerm(p, true) : null;     // ask now, in the click
+  if (isActive(p)) return;
+  if (['paused', 'error'].includes(p.run.status) && (hasWork(p) || p.run.memDue)) { await permP; return resume(p); }
+  const task = p.task.trim(); if (!task) { toast('Type the main task first.'); $('#task').focus(); return; }
+  const root = rootOf(p); if (!root) return toast('The team has no Organizer.', 'err');
+  if (hd && !(await permP)) toast('No access to the project folder. The agents have no file tools in this run.', 'err');
+  p.run = freshRun(); p.run.started = Date.now();
+  for (const b of p.blocks) { b.usage = { in: 0, out: 0, tok: 0, usd: 0 }; }
+  const r = rt(p); r.ctrl = new AbortController(); r.helper = await pingHelper();
+  setStatus(p, 'running', '');
+  projLog(p, { from: 'You', to: root.name, kind: 'task', text: task });
+  try {
+    const summary = await readComposer(p, 'summary.md');
+    if (skills.length && !p.skillsAssigned) await assignSkills(p, r.ctrl.signal);
+    dispatch(p, { id: uid(), from: 'user', to: root.id, kind: 'task', text: task + (summary ? `\n\n[Memory summary from .composer/summary.md]\n${summary}` : '\n\n(No memory summary yet. This is a new project.)') });
+  } catch (e) { if (e.name !== 'AbortError') { setStatus(p, 'error', e.message); toast(`${p.name}: ${e.message}`, 'err'); } return; }
+  runLoop(p);
+}
+function resume(p) {
+  if (isActive(p)) return;
+  const r = rt(p); r.ctrl = new AbortController();
+  setStatus(p, 'running', ''); runLoop(p);
+}
+function pause(p) { if (!isActive(p)) return; setStatus(p, 'paused'); wake(p); }
+function stopRun(p) {
+  const r = rt(p); r.ctrl?.abort(); if (r.shell) r.shell.resolve({ ok: false });
+  p.run.status = 'idle'; p.run.inbox = {}; p.run.outbox = []; p.run.error = ''; wake(p);
+  projLog(p, { from: 'You', to: 'Team', kind: 'note', text: 'Run stopped.' }); touch(p);
+}
+function finishRun(p, summary) {
+  setStatus(p, 'done'); p.run.inbox = {}; p.run.outbox = [];
+  toast(`${p.name}: done. ${trunc(summary, 160)}`);
+  p.run.memDue = 'The Organizer sent done.';
+  wake(p);
+}
+function nextBlock(p) {
+  const list = p.blocks.filter(b => p.run.inbox[b.id]?.length); if (!list.length) return null;
+  p.run.rr = (p.run.rr || 0) + 1; return list[p.run.rr % list.length];
+}
+async function runLoop(p) {
+  const r = rt(p); if (r.loop) return; r.loop = true;
+  try {
+    while (isActive(p)) {
+      if (p.run.memDue) { const why = p.run.memDue; p.run.memDue = false; await updateMemory(p, why, true); continue; }
+      if (p.mode === 'full' && p.run.outbox.length) { if (p.run.status !== 'waiting') setStatus(p, 'waiting'); await waitWake(p); continue; }
+      if (p.run.status === 'waiting') setStatus(p, 'running');
+      const b = nextBlock(p);
+      if (!b) {
+        const root = rootOf(p);
+        if (p.run.nudges < 2 && root) { p.run.nudges++; dispatch(p, { id: uid(), from: 'app', to: root.id, kind: 'note', text: 'No messages are waiting. Continue the work: send tasks, or call done if the main task is complete.' }); continue; }
+        setStatus(p, 'paused'); toast(`${p.name}: no more messages. The run is paused.`); break;
+      }
+      await activate(p, b);
+    }
+    if (p.run.status === 'done' && p.run.memDue) { const why = p.run.memDue; p.run.memDue = false; await updateMemory(p, why, true); }
+  } catch (e) {
+    if (e.name === 'AbortError' || !isActive(p) && p.run.status !== 'done') { /* stopped or paused */ }
+    else { setStatus(p, 'error', e.message); toast(`${p.name}: ${e.message}`, 'err'); }
+  } finally { r.loop = false; r.working = null; touch(p); }
+}
+async function activate(p, b) {
+  const r = rt(p); r.working = b.id; touch(p, b);
+  const items = p.run.inbox[b.id].splice(0);
+  if (items.some(i => i.from !== 'app')) p.run.nudges = 0;
+  const conv = p.run.conv[b.id] ||= [];
+  repairConv(conv);
+  const first = { role: 'user', content: [{ type: 'text', text: items.map(m => fmtIncoming(p, m)).join('\n\n') }] };
+  conv.push(first);
+  try {
+    for (let step = 0; step < MAX_STEPS; step++) {
+      if (!isActive(p)) break;
+      const lim = limitProblem(b);
+      if (lim) { logTo(p, b, { dir: 'note', kind: 'error', text: lim }); throw new Error(lim); }
+      const tools = toolsFor(p, b);
+      const res = await callModel(b, systemFor(p, b), conv, tools, r.ctrl?.signal);
+      addUsage(p, b, res.usage);
+      conv.push(res.message);
+      const text = res.message.content.filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+      if (text) logTo(p, b, { dir: 'note', kind: 'text', text });
+      const calls = res.message.content.filter(c => c.type === 'tool_use');
+      if (!calls.length) break;
+      const results = []; let onlyMsg = true;
+      for (const c of calls) {
+        if (!MSG_TOOLS.has(c.name)) { onlyMsg = false; logTo(p, b, { dir: 'note', kind: 'tool', text: `${c.name}(${trunc(JSON.stringify(c.input), 300)})` }); }
+        const out = await runTool(p, b, c);
+        if (!MSG_TOOLS.has(c.name) || out.err) logTo(p, b, { dir: 'note', kind: out.err ? 'error' : 'tool', text: '→ ' + trunc(out.text, 600) });
+        results.push({ type: 'tool_result', id: c.id, name: c.name, content: String(out.text ?? ''), is_error: !!out.err });
+      }
+      conv.push({ role: 'user', content: results });
+      if (onlyMsg || p.run.status === 'done') break;
+      if (step === MAX_STEPS - 1) logTo(p, b, { dir: 'note', kind: 'error', text: `Step limit (${MAX_STEPS}) for one turn reached.` });
+    }
+  } catch (e) {
+    // Keep the messages so that Resume can continue.
+    if (conv[conv.length - 1] === first) { conv.pop(); p.run.inbox[b.id].unshift(...items); }
+    else { repairConv(conv); (p.run.inbox[b.id] ||= []).unshift({ id: uid(), from: 'app', to: b.id, kind: 'note', text: 'Your turn was interrupted. Continue your work.' }); }
+    if (e.name !== 'AbortError') logTo(p, b, { dir: 'note', kind: 'error', text: e.message });
+    throw e;
+  } finally { r.working = null; touch(p, b); }
+}
+
+/* ================= Skills assignment ================= */
+async function assignSkills(p, signal) {
+  const root = rootOf(p), below = descendants(p, root);
+  if (!below.length || !skills.length) { p.skillsAssigned = true; return; }
+  projLog(p, { from: 'App', to: root.name, kind: 'note', text: 'Skill assignment' });
+  const sys = `You are "${root.name}", the Organizer of a team of AI agents. In this step you only assign skills. You do not give tasks.`;
+  const prompt = `Main task: ${p.task}\n\nSkills (name: description):\n${skills.map(s => `- ${s.name}: ${s.desc}`).join('\n')}\n\nBlocks below you:\n${below.map(b => `- ${b.name} (${b.role}): ${trunc(b.prompt, 200)}`).join('\n')}\n\nAssign zero or more skills to each block. Call the tool assign_skills one time.`;
+  const tool = { name: 'assign_skills', description: 'Assign skills to blocks.', schema: S({ assignments: { type: 'array', items: S({ agent: { type: 'string' }, skills: { type: 'array', items: { type: 'string' } } }) } }) };
+  const lim = limitProblem(root); if (lim) throw new Error(lim);
+  rt(p).working = root.id; touch(p, root);
+  try {
+    const res = await callModel(root, sys, [{ role: 'user', content: [{ type: 'text', text: prompt }] }], [tool], signal);
+    addUsage(p, root, res.usage);
+    let list = res.message.content.find(c => c.type === 'tool_use' && c.name === 'assign_skills')?.input?.assignments;
+    if (!list) { try { list = parseJsonLoose(res.message.content.map(c => c.text || '').join('')).assignments; } catch { list = []; } }
+    for (const a of list || []) {
+      const b = blockByName(p, a.agent); if (!b || !below.includes(b)) continue;
+      b.skills = (a.skills || []).map(n => skills.find(s => s.name.toLowerCase() === String(n).toLowerCase())?.id).filter(Boolean);
+      logTo(p, b, { dir: 'in', kind: 'note', peer: root.name, text: 'Skills: ' + (b.skills.map(id => skills.find(s => s.id === id).name).join(', ') || 'none') });
+    }
+    p.skillsAssigned = true; writeSkillsIndex(p); writeAgentSkills(p);
+  } finally { rt(p).working = null; touch(p, root); }
+}
+
+/* ================= Memory ================= */
+async function updateMemory(p, why, auto) {
+  const r = rt(p);
+  if (!handles.has(p.id)) { if (!auto) toast('Select a project folder in Settings first.', 'err'); return; }
+  if (!(await ensurePerm(p, !auto))) { if (!auto) toast('No access to the project folder.', 'err'); return; }
+  if (r.mem) return; r.mem = true;
+  const root = rootOf(p);
+  try {
+    const fresh = p.log.filter(e => e.n > (p.memPtr || 0));
+    if (!fresh.length && auto) return;
+    const [summary, todo, done] = await Promise.all(['summary.md', 'todo.md', 'done.md'].map(f => readComposer(p, f)));
+    const doneItems = memItems(done), lastN = Math.max(0, ...doneItems.map(i => i.n));
+    let events = fresh.map(e => `#${e.n} ${e.from} → ${e.to} [${e.kind}]: ${trunc(e.text, 500)}`).join('\n');
+    if (events.length > 40000) events = '…\n' + events.slice(-40000);
+    const sys = 'You update the memory files of a software project. Write in short, simple English. Return only JSON.';
+    const prompt = `Reason for this update: ${why || 'manual update'}\n\nCurrent summary.md:\n${summary || '(empty)'}\n\nCurrent todo.md (open items):\n${todo || '(empty)'}\n\nLast item number in done.md: ${lastN}. Last 5 items:\n${doneItems.slice(-5).map(i => i.line).join('\n') || '(none)'}\n\nNew events since the last update (only these changed):\n${events || '(none)'}\n\nReturn JSON with this shape:\n{"done":[{"text":"what we did","why":"the reason"}],"todo":["open item", "..."],"summary":"..."}\n- done: only NEW completed work from the events. Short items.\n- todo: the full new list of open items.\n- summary: approximately 200 words. Tell what is in each file of .composer/ (summary.md, skills.md, done.md, todo.md, agents/), the current state, and where we stopped.`;
+    const lim = limitProblem(root); if (lim) { toast(lim, 'err'); return; }
+    const res = await callModel(root, sys, [{ role: 'user', content: [{ type: 'text', text: prompt }] }], [], r.ctrl?.signal);
+    addUsage(p, root, res.usage);
+    const j = parseJsonLoose(res.message.content.map(c => c.text || '').join(''));
+    let n = lastN;
+    const add = (j.done || []).map(d => `${++n}. ${String(d.text).trim()} Why: ${String(d.why || '').trim()}`);
+    if (add.length) await writeComposer(p, 'done.md', (done ? done.replace(/\n*$/, '\n') : '# Done\n\n') + add.join('\n') + '\n');
+    await writeComposer(p, 'todo.md', '# Todo\n\n' + (j.todo || []).map((t, i) => `${i + 1}. ${t}`).join('\n') + '\n');
+    if (j.summary) await writeComposer(p, 'summary.md', '# Summary\n\n' + j.summary.trim() + '\n');
+    writeSkillsIndex(p);
+    p.memPtr = fresh.length ? fresh[fresh.length - 1].n : p.memPtr;
+    projLog(p, { from: 'App', to: 'Memory', kind: 'note', text: `Memory updated (${add.length} new done items).` });
+    toast(`${p.name}: memory updated.`); touch(p);
+  } catch (e) { if (e.name !== 'AbortError') toast('Memory update failed: ' + e.message, 'err'); }
+  finally { r.mem = false; }
+}
+
+/* ================= Rendering ================= */
+let frameQueued = false, dirtyAll = false, dragging = false;
+function touch(p, b) {
+  saveProject(p);
+  if (p.id === activeId) { dirtyAll = true; queueFrame(); } else queueFrame();
+}
+function queueFrame() {
+  if (frameQueued) return; frameQueued = true;
+  requestAnimationFrame(() => {
+    frameQueued = false; renderTabs(); renderTopbar(); renderApproval();
+    if (dirtyAll && !dragging) { dirtyAll = false; renderCanvas(); renderPanelLive(); }
+  });
+}
+function renderAll() { applyTheme(); renderTabs(); renderTopbar(); renderCanvas(); renderPanel(); renderApproval(); }
+function applyTheme() {
+  const t = settings.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : settings.theme;
+  document.documentElement.dataset.theme = t;
+}
+function dotClass(p) { return { running: 'running', waiting: 'waiting', done: 'done', error: 'error' }[p.run.status] || ''; }
+
+function renderTabs() {
+  const el = $('#tablist'); el.replaceChildren();
+  for (const id of openTabs) {
+    const p = projects.get(id); if (!p) continue;
+    const tab = h('div', { class: 'tab' + (id === activeId ? ' on' : ''), title: `${p.name} · ${p.run.status}`, onclick: () => switchTab(id) },
+      h('span', { class: 'dot ' + dotClass(p) }),
+      h('span', { class: 'tname', ondblclick: e => { e.stopPropagation(); renameTab(tab, p); } }, p.name),
+      h('button', { class: 'x', title: 'Close tab', onclick: e => { e.stopPropagation(); closeTab(id); } }, '×'));
+    el.append(tab);
+  }
+}
+function renameTab(tab, p) {
+  const inp = h('input', { value: p.name });
+  const done = () => { p.name = inp.value.trim() || p.name; touch(p); renderTabs(); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = p.name; inp.blur(); } });
+  inp.addEventListener('blur', done);
+  tab.querySelector('.tname').replaceWith(inp); inp.focus(); inp.select();
+}
+function renderTopbar() {
+  const p = cur(); if (!p) return;
+  if (document.activeElement !== $('#task')) $('#task').value = p.task;
+  $('#mode').value = p.mode;
+  const st = p.run.status, act = isActive(p);
+  $('#runBtn').disabled = act; $('#pauseBtn').disabled = !act; $('#stopBtn').disabled = st === 'idle' || st === 'done';
+  $('#runBtn').title = ['paused', 'error'].includes(st) && hasWork(p) ? 'Resume' : 'Run';
+  const label = { idle: 'Idle', running: 'Running…', waiting: 'Waiting for you', paused: 'Paused', done: 'Done', error: 'Error' }[st] || st;
+  $('#runStatus').textContent = label; $('#runStatus').title = p.run.error || '';
+  $('#runStatus').style.color = st === 'error' ? 'var(--bad)' : st === 'waiting' ? 'var(--warn)' : '';
+}
+
+/* ----- canvas ----- */
+function renderCanvas() {
+  const p = cur(); const wrap = $('#blocks'); wrap.replaceChildren(); if (!p) return;
+  const w = Math.max(1600, ...p.blocks.map(b => b.x + BW + 300)), hh = Math.max(1000, ...p.blocks.map(b => b.y + BH + 300));
+  $('#canvas').style.width = w + 'px'; $('#canvas').style.height = hh + 'px';
+  $('#links').setAttribute('width', w); $('#links').setAttribute('height', hh);
+  for (const b of p.blocks) wrap.append(blockEl(p, b));
+  drawLinks();
+}
+function ringColor(pct) { return pct < 0.6 ? 'var(--ok)' : pct < 0.85 ? 'var(--warn)' : 'var(--bad)'; }
+function blockEl(p, b) {
+  const r = rt(p), used = blockUsed(b), lim = b.limit.value, pct = lim > 0 ? clamp(used / lim, 0, 1) : 0, C = 94.25;
+  const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  ring.setAttribute('class', 'ring'); ring.setAttribute('viewBox', '0 0 36 36');
+  ring.innerHTML = `<circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" cx="18" cy="18" r="15" stroke="${ringColor(pct)}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/>`;
+  const inbox = p.run.inbox[b.id]?.length || 0;
+  const el = h('div', {
+    class: 'block' + (selection.get(p.id) === b.id ? ' sel' : '') + (r.working === b.id ? ' working' : '') + (limitProblem(b) ? ' stopped' : ''),
+    style: `left:${b.x}px;top:${b.y}px`, 'data-id': b.id, onpointerdown: e => startDrag(e, p, b),
+  },
+    h('div', { class: 'bhead' }, h('span', { class: 'role' }, b.role), h('span', { class: 'bname', title: b.name }, b.name)),
+    h('div', { class: 'bmodel', title: `${PROVIDERS[b.provider]?.label || b.provider} · ${b.model}` }, b.model),
+    h('div', { class: 'busage' }, ring, h('div', {},
+      h('div', { class: 'ut' }, lim > 0 ? `${b.limit.unit === 'usd' ? fmtUsd(used) : fmtTok(used)} / ${fmtAmount(lim, b.limit.unit)}` : fmtAmount(used, b.limit.unit)),
+      h('div', { class: 'cd', 'data-prov': b.provider }, cdText(b.provider)))),
+    h('div', { class: 'port', title: 'Drag to another block to draw a link', onpointerdown: e => startLinkDrag(e, p, b) }),
+    inbox ? h('span', { class: 'badge', title: 'Messages waiting' }, inbox) : null);
+  return el;
+}
+function cdText(prov) {
+  const plan = settings.plans[prov], pb = periodBounds(plan);
+  if (!pb) return PROVIDERS[prov]?.label || prov;
+  return `${plan.period} · resets in ${fmtDur(pb.e - Date.now())}`;
+}
+function pathD(p, kind, a, b) {
+  if (kind === 'pc') {
+    const x1 = a.x + BW / 2, y1 = a.y + BH, x2 = b.x + BW / 2, y2 = b.y, dy = Math.max(30, (y2 - y1) / 2);
+    return `M${x1},${y1} C${x1},${y1 + dy} ${x2},${y2 - dy} ${x2},${y2 - 2}`;
+  }
+  const ca = { x: a.x + BW / 2, y: a.y + BH / 2 }, cb = { x: b.x + BW / 2, y: b.y + BH / 2 };
+  const edge = (c, dx, dy) => { const t = Math.min(dx ? (BW / 2 + 4) / Math.abs(dx) : Infinity, dy ? (BH / 2 + 4) / Math.abs(dy) : Infinity); return { x: c.x + dx * t, y: c.y + dy * t }; };
+  const dx = cb.x - ca.x, dy = cb.y - ca.y; const s = edge(ca, dx, dy), e = edge(cb, -dx, -dy);
+  return `M${s.x},${s.y} L${e.x},${e.y}`;
+}
+function drawLinks() {
+  const p = cur(), svg = $('#links'); if (!p) return;
+  svg.innerHTML = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--grey)" stroke="none"/></marker></defs>`;
+  const NS = 'http://www.w3.org/2000/svg';
+  for (const b of p.blocks) {
+    const par = blockById(p, b.parent); if (!par) continue;
+    const el = document.createElementNS(NS, 'path'); el.setAttribute('d', pathD(p, 'pc', par, b)); el.setAttribute('id', 'pc-' + b.id); el.setAttribute('marker-end', 'url(#arr)'); svg.append(el);
+  }
+  for (const l of p.links) {
+    const a = blockById(p, l.a), b = blockById(p, l.b); if (!a || !b) continue;
+    const el = document.createElementNS(NS, 'path'); el.setAttribute('d', pathD(p, 'ln', a, b)); el.setAttribute('id', 'ln-' + l.a + '-' + l.b);
+    el.setAttribute('class', 'custom'); el.setAttribute('marker-end', 'url(#arr)'); el.setAttribute('marker-start', 'url(#arr)'); svg.append(el);
+  }
+}
+function animateMsg(p, fromId, toId, kind) {
+  if (p.id !== activeId) return;
+  const from = blockById(p, fromId); if (!from) return;
+  let path, reverse = false;
+  if (kind === 'done') { const pulse = document.querySelector(`.block[data-id="${fromId}"]`); pulse?.animate([{ boxShadow: '0 0 0 0 var(--ok)' }, { boxShadow: '0 0 0 16px transparent' }], 900); return; }
+  const to = blockById(p, toId); if (!to) return;
+  if (to.parent === from.id) path = document.getElementById('pc-' + to.id);
+  else if (from.parent === to.id) { path = document.getElementById('pc-' + from.id); reverse = true; }
+  else { path = document.getElementById(`ln-${from.id}-${to.id}`); if (!path) { path = document.getElementById(`ln-${to.id}-${from.id}`); reverse = true; } }
+  if (!path) return;
+  const color = kind === 'task' ? 'var(--task)' : kind === 'report' ? 'var(--report)' : 'var(--ok)';
+  path.classList.add('hot', kind);
+  const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); dot.setAttribute('r', 5); dot.setAttribute('fill', color); $('#links').append(dot);
+  const len = path.getTotalLength(), t0 = performance.now(), dur = 900;
+  const step = now => {
+    const k = clamp((now - t0) / dur, 0, 1), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    const pt = path.getPointAtLength(len * (reverse ? 1 - e : e)); dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y);
+    if (k < 1 && dot.isConnected) requestAnimationFrame(step); else { dot.remove(); setTimeout(() => path.classList.remove('hot', kind), 500); }
+  };
+  requestAnimationFrame(step);
+}
+function startDrag(e, p, b) {
+  if (e.button !== 0 || e.target.classList.contains('port')) return;
+  const el = e.currentTarget, sx = e.clientX, sy = e.clientY, ox = b.x, oy = b.y; let moved = false;
+  el.setPointerCapture(e.pointerId); dragging = true;
+  const mv = ev => {
+    const dx = ev.clientX - sx, dy = ev.clientY - sy; if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+    moved = true; el.style.cursor = 'grabbing';
+    b.x = Math.max(0, Math.round(ox + dx)); b.y = Math.max(0, Math.round(oy + dy));
+    el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; drawLinks();
+  };
+  const up = () => {
+    el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+    dragging = false;
+    if (moved) touch(p); else select(p, b.id);
+    if (dirtyAll) queueFrame();
+  };
+  el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+function startLinkDrag(e, p, b) {
+  e.stopPropagation(); e.preventDefault();
+  const svg = $('#links'), rect = $('#canvas').getBoundingClientRect();
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'path'); line.setAttribute('class', 'tmp'); svg.append(line);
+  const x0 = b.x + BW, y0 = b.y + BH / 2; dragging = true;
+  const mv = ev => line.setAttribute('d', `M${x0},${y0} L${ev.clientX - rect.left},${ev.clientY - rect.top}`);
+  const up = ev => {
+    document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); line.remove(); dragging = false;
+    const tgt = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.block');
+    if (tgt) addLink(p, b.id, tgt.dataset.id);
+  };
+  document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+}
+function addLink(p, a, b) {
+  const A = blockById(p, a), B = blockById(p, b);
+  if (!A || !B || a === b) return;
+  if (A.parent === b || B.parent === a) return toast('These blocks are already parent and child.');
+  if (p.links.some(l => (l.a === a && l.b === b) || (l.a === b && l.b === a))) return toast('This link already exists.');
+  p.links.push({ a, b }); touch(p); toast(`Link: ${A.name} ↔ ${B.name}`);
+  if (selection.get(p.id)) renderPanel();
+}
+function select(p, id) { selection.set(p.id, id); renderCanvas(); renderPanel(); }
+
+/* ----- side panel ----- */
+function renderPanel() {
+  const p = cur(), panel = $('#panel'), main = $('#main');
+  const b = p && blockById(p, selection.get(p.id));
+  main.classList.toggle('withpanel', !!b); panel.replaceChildren(); if (!b) return;
+  const upd = (fn, full) => e => { fn(e.target); touch(p, b); if (full) renderPanel(); };
+  const prov = h('select', { onchange: upd(t => { b.provider = t.value; b.model = PROVIDERS[t.value].models[0]; }, true) },
+    ...Object.entries(PROVIDERS).map(([k, v]) => h('option', { value: k, selected: k === b.provider }, v.label)));
+  const dl = h('datalist', { id: 'models-dl' }, ...(PROVIDERS[b.provider]?.models || []).map(m => h('option', { value: m })));
+  const model = h('input', { value: b.model, list: 'models-dl', onchange: upd(t => { b.model = t.value.trim() || b.model; }) });
+  model.setAttribute('list', 'models-dl');
+  const others = p.blocks.filter(x => x.id !== b.id && !descendants(p, b).includes(x));
+  const parentSel = h('select', { onchange: upd(t => { b.parent = t.value || null; p.links = p.links.filter(l => !((l.a === b.id && l.b === b.parent) || (l.b === b.id && l.a === b.parent))); }, true) },
+    h('option', { value: '' }, '(none, top level)'), ...others.map(x => h('option', { value: x.id, selected: x.id === b.parent }, x.name)));
+  const linkSel = h('select', { onchange: e => { if (e.target.value) addLink(p, b.id, e.target.value); } },
+    h('option', { value: '' }, 'Add link to…'), ...p.blocks.filter(x => x.id !== b.id && x.parent !== b.id && b.parent !== x.id && !linkedOf(p, b).includes(x)).map(x => h('option', { value: x.id }, x.name)));
+  panel.append(
+    h('div', { class: 'row' }, h('strong', { style: 'font-size:15px' }, b.name), h('button', { class: 'ghost', style: 'flex:none', title: 'Close', onclick: () => select(p, null) }, '×')),
+    h('div', { class: 'row' },
+      h('div', {}, h('label', {}, 'Name'), h('input', { value: b.name, onchange: upd(t => { b.name = uniqueName(p, t.value, b.id); t.value = b.name; }) })),
+      h('div', {}, h('label', {}, 'Role'), h('input', { value: b.role, list: 'roles-dl', onchange: upd(t => { b.role = t.value.trim() || 'Worker'; }) }))),
+    h('datalist', { id: 'roles-dl' }, ...Object.keys(PROMPTS).map(r => h('option', { value: r }))),
+    h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Provider'), prov), h('div', {}, h('label', {}, 'Model'), model, dl)),
+    h('label', {}, 'Parent'), parentSel,
+    h('label', {}, 'System prompt (task of the agent)'),
+    h('textarea', { rows: 6, value: b.prompt, oninput: upd(t => { b.prompt = t.value; }) }),
+    h('label', {}, 'Usage limit for this block (0 = no limit)'),
+    h('div', { class: 'row' },
+      h('input', { type: 'number', min: 0, step: 'any', value: b.limit.value, onchange: upd(t => { b.limit.value = Math.max(0, +t.value || 0); }) }),
+      h('select', { onchange: upd(t => { b.limit.unit = t.value; }) }, h('option', { value: 'tok', selected: b.limit.unit === 'tok' }, 'tokens'), h('option', { value: 'usd', selected: b.limit.unit === 'usd' }, 'USD'))),
+    h('h3', {}, 'Skills'),
+    skills.length ? h('div', { class: 'chips' }, ...skills.map(s => h('label', { class: 'chip', style: 'margin:0;color:inherit', title: s.desc },
+      h('input', { type: 'checkbox', checked: b.skills.includes(s.id), onchange: e => { b.skills = e.target.checked ? [...b.skills, s.id] : b.skills.filter(x => x !== s.id); touch(p, b); writeAgentSkills(p); } }), s.name)))
+      : h('div', { class: 'hint' }, 'No skills. Add skills in the Skills menu.'),
+    h('div', { class: 'hint', style: 'margin-top:4px' }, 'The Organizer assigns skills at the start of the project. You can change them here.'),
+    h('h3', {}, 'Links'),
+    h('div', { class: 'chips' }, ...linkedOf(p, b).map(x => h('span', { class: 'chip' }, '↔ ' + x.name, h('button', { title: 'Remove link', onclick: () => { p.links = p.links.filter(l => !((l.a === b.id && l.b === x.id) || (l.b === b.id && l.a === x.id))); touch(p); renderPanel(); } }, '×')))),
+    h('div', { style: 'margin-top:6px' }, linkSel),
+    h('h3', {}, 'Usage'), h('div', { id: 'pUsage' }),
+    h('h3', {}, 'Message log'), h('div', { class: 'log', id: 'pLog' }),
+    h('div', { class: 'row', style: 'margin-top:14px' },
+      h('button', { onclick: () => addChild(p, b) }, '+ Child block'),
+      h('button', { onclick: () => deleteBlock(p, b), style: 'color:var(--bad)' }, 'Delete block')));
+  renderPanelLive();
+}
+function renderPanelLive() { renderPanelUsage(); renderPanelLog(); }
+function renderPanelUsage() {
+  const p = cur(), el = $('#pUsage'); if (!p || !el) return; const b = blockById(p, selection.get(p.id)); if (!b) return;
+  const u = provUsage(b.provider), plan = settings.plans[b.provider];
+  el.replaceChildren(h('div', { class: 'kv' },
+    h('span', {}, 'Input'), h('span', {}, fmtTok(b.usage.in) + ' tok'),
+    h('span', {}, 'Output'), h('span', {}, fmtTok(b.usage.out) + ' tok'),
+    h('span', {}, 'Cost'), h('span', {}, fmtUsd(b.usage.usd)),
+    h('span', {}, 'Limit'), h('span', {}, b.limit.value > 0 ? fmtAmount(b.limit.value, b.limit.unit) : 'none'),
+    h('span', {}, PROVIDERS[b.provider]?.label + ' plan'), h('span', {}, plan.value > 0 ? `${plan.unit === 'usd' ? fmtUsd(u.usd) : fmtTok(u.tok)} / ${fmtAmount(plan.value, plan.unit)}` : `${fmtTok(u.tok)} tok · ${fmtUsd(u.usd)} (no limit)`),
+    h('span', {}, 'Reset'), h('span', { class: 'cd', 'data-prov': b.provider }, cdText(b.provider))));
+}
+function renderPanelLog() {
+  const p = cur(), el = $('#pLog'); if (!p || !el) return; const b = blockById(p, selection.get(p.id)); if (!b) return;
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
+  const dirTxt = e => e.dir === 'in' ? `← ${e.kind} from ${e.peer}` : e.dir === 'out' ? `→ ${e.kind} to ${e.peer}` : e.kind;
+  el.replaceChildren(...(b.log.length ? b.log.slice(-200).map(e => h('div', { class: 'k-' + e.kind }, h('span', { class: 'meta' }, `${fmtTime(e.t)} · ${dirTxt(e)}`), trunc(e.text, 4000))) : [h('div', { class: 'hint' }, 'No messages yet.')]));
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+function addChild(p, parent) {
+  parent = parent || blockById(p, selection.get(p.id)) || rootOf(p);
+  const kids = parent ? childrenOf(p, parent) : [];
+  const x = parent ? parent.x + (kids.length - 1) * 90 : 80, y = parent ? parent.y + 200 : 60;
+  const b = mkBlock(uniqueName(p, 'Worker'), 'Worker', Math.max(0, x), y, parent?.id, parent?.model || 'claude-sonnet-5-5');
+  b.provider = parent?.provider || providerOf(b.model);
+  p.blocks.push(b); touch(p); select(p, b.id);
+}
+function deleteBlock(p, b) {
+  const kids = childrenOf(p, b);
+  if (!confirm(`Delete "${b.name}"?` + (kids.length ? ` Its ${kids.length} child block(s) move to its parent.` : ''))) return;
+  kids.forEach(k => k.parent = b.parent);
+  p.blocks = p.blocks.filter(x => x !== b); p.links = p.links.filter(l => l.a !== b.id && l.b !== b.id);
+  delete p.run.inbox[b.id]; p.run.outbox = p.run.outbox.filter(m => m.from !== b.id && m.to !== b.id);
+  selection.delete(p.id); touch(p); renderCanvas(); renderPanel();
+}
+
+/* ----- approval bar ----- */
+let approvalKey = '';
+function renderApproval() {
+  const p = cur(), bar = $('#approval'); if (!p) return;
+  const r = rt(p), shell = r.shell, msg = p.run.outbox[0];
+  const show = !!(shell || (msg && p.mode === 'full'));
+  bar.classList.toggle('on', show);
+  if (!show) { approvalKey = ''; bar.replaceChildren(); return; }
+  const key = shell ? 'sh:' + shell.cmd : msg.id;
+  const more = p.run.outbox.length - (shell ? 0 : 1);
+  if (key === approvalKey) { const m = bar.querySelector('.more'); if (m) m.textContent = more > 0 ? `+${more} more` : ''; return; }
+  approvalKey = key;
+  const who = shell ? `${nameOf(p, shell.from)} → shell` : `${nameOf(p, msg.from)} → ${msg.kind === 'done' ? 'done' : nameOf(p, msg.to)}`;
+  const ta = h('textarea', { readOnly: true, value: shell ? shell.cmd : msg.text });
+  bar.replaceChildren(
+    h('div', {}, h('div', { class: 'who' }, who), h('div', { class: 'hint' }, shell ? 'run_shell command' : msg.kind), h('div', { class: 'hint more' }, more > 0 ? `+${more} more` : '')),
+    ta,
+    h('div', { class: 'acts' },
+      h('button', { class: 'primary', title: 'Approve (Ctrl+Enter)', onclick: () => approve(p, ta.readOnly ? null : ta.value) }, '✓'),
+      h('button', { title: 'Edit', onclick: () => { ta.readOnly = false; ta.focus(); } }, '✎'),
+      h('button', { title: 'Reject', onclick: () => reject(p) }, '✗')));
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) approve(p, ta.readOnly ? null : ta.value); });
+}
+
+/* ----- tabs & projects ----- */
+function openProject(id) {
+  const p = loadProject(id); if (!p) return toast('Project not found.', 'err');
+  if (!openTabs.includes(id)) openTabs.push(id);
+  switchTab(id);
+}
+function switchTab(id) { activeId = id; saveTabs(); approvalKey = ''; renderAll(); }
+function createProject() {
+  const n = index.length + 1; const p = newProject(`Project ${n}`);
+  projects.set(p.id, p); saveProject(p, true); openProject(p.id);
+}
+function closeTab(id) {
+  const p = projects.get(id);
+  if (p) { const r = rt(p); if (isActive(p)) { p.run.status = 'paused'; r.ctrl?.abort(); wake(p); } if (r.shell) r.shell.resolve({ ok: false }); saveProject(p, true); }
+  openTabs = openTabs.filter(x => x !== id);
+  if (activeId === id) activeId = openTabs[openTabs.length - 1] || null;
+  if (!activeId) { saveTabs(); return createProject(); }
+  saveTabs(); renderAll();
+}
+function deleteProject(id) {
+  const e = index.find(x => x.id === id); if (!e || !confirm(`Delete project "${e.name}"? This cannot be undone.`)) return;
+  if (openTabs.includes(id)) closeTab(id);
+  projects.delete(id); RT.delete(id); LS.del('p.' + id); idb.del(id).catch(() => {}); handles.delete(id);
+  index = index.filter(x => x.id !== id); saveIndex(); showProjects();
+}
+
+/* ----- modals ----- */
+function modal(...content) { const m = $('#modal'); m.replaceChildren(h('div', { class: 'dlg', onclick: e => e.stopPropagation() }, ...content)); m.classList.add('on'); }
+function closeModal() { $('#modal').classList.remove('on'); $('#modal').replaceChildren(); renderAll(); }
+$('#modal').addEventListener('click', closeModal);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal').classList.contains('on')) closeModal(); });
+const title = t => h('h2', {}, t, h('span', { class: 'sp' }), h('button', { class: 'ghost', onclick: closeModal }, '×'));
+
+function showProjects() {
+  const list = [...index].sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  modal(title('Projects'),
+    h('div', { class: 'list', style: 'margin-top:10px' }, ...(list.length ? list.map(e => {
+      const p = projects.get(e.id);
+      return h('div', {},
+        h('span', { class: 'dot ' + (p ? dotClass(p) : '') }),
+        h('span', { style: 'flex:1' }, e.name, openTabs.includes(e.id) ? h('span', { class: 'hint' }, ' · open') : ''),
+        h('span', { class: 'hint' }, e.updated ? new Date(e.updated).toLocaleString() : ''),
+        h('button', { onclick: () => { openProject(e.id); closeModal(); } }, 'Open'),
+        h('button', { onclick: () => deleteProject(e.id), style: 'color:var(--bad)' }, 'Delete'));
+    }) : [h('div', { class: 'hint' }, 'No projects.')])),
+    h('div', { class: 'row', style: 'margin-top:12px;justify-content:flex-end' },
+      h('button', { style: 'flex:none', onclick: () => $('#importFile').click() }, 'Import JSON…'),
+      h('button', { class: 'primary', style: 'flex:none', onclick: () => { closeModal(); createProject(); } }, 'New project')));
+}
+
+function showSettings() {
+  const p = cur();
+  const keyRow = k => h('div', {}, h('label', {}, PROVIDERS[k].label + ' API key'),
+    h('input', { type: 'password', value: settings.keys[k], placeholder: 'Not set', style: 'width:100%', autocomplete: 'off', onchange: e => { settings.keys[k] = e.target.value.trim(); saveSettings(); } }));
+  const planRow = k => {
+    const pl = settings.plans[k], u = provUsage(k);
+    const set = (f, v) => { pl[f] = v; saveSettings(); queueFrame(); dirtyAll = true; };
+    return [
+      h('span', {}, PROVIDERS[k].label),
+      h('input', { type: 'number', min: 0, step: 'any', value: pl.value, title: '0 = no limit', onchange: e => set('value', Math.max(0, +e.target.value || 0)) }),
+      h('select', { onchange: e => set('unit', e.target.value) }, h('option', { value: 'tok', selected: pl.unit === 'tok' }, 'tokens'), h('option', { value: 'usd', selected: pl.unit === 'usd' }, 'USD')),
+      h('select', { onchange: e => set('period', e.target.value) }, ...Object.keys(PERIODS).map(x => h('option', { value: x, selected: pl.period === x }, { '5h': '5 hours', '1d': '1 day', '7d': '7 days', '1M': '1 month' }[x]))),
+      h('input', { type: 'datetime-local', value: pl.start, onchange: e => set('start', e.target.value) }),
+      h('span', {}), h('span', { class: 'hint', style: 'grid-column:span 4' }, `Used in this period: ${fmtTok(u.tok)} tok · ${fmtUsd(u.usd)}`),
+    ];
+  };
+  const theme = h('select', { onchange: e => { settings.theme = e.target.value; saveSettings(); applyTheme(); } },
+    ...['system', 'light', 'dark'].map(t => h('option', { value: t, selected: settings.theme === t }, t[0].toUpperCase() + t.slice(1))));
+  const helperState = h('span', { class: 'hint' });
+  modal(title('Settings'),
+    h('h4', {}, 'API keys'), h('div', { class: 'hint' }, 'Keys stay in this browser (localStorage). The browser calls each API directly.'),
+    ...Object.keys(PROVIDERS).map(keyRow),
+    h('h4', {}, 'Plan limits'), h('div', { class: 'hint' }, 'The APIs do not give the reset time. Set the limit, the period, and the start of one period. All projects share these limits.'),
+    h('div', { class: 'grid3', style: 'margin-top:6px' }, h('span', { class: 'h' }, 'Provider'), h('span', { class: 'h' }, 'Limit (0 = none)'), h('span', { class: 'h' }, 'Unit'), h('span', { class: 'h' }, 'Period'), h('span', { class: 'h' }, 'Reset start'),
+      ...Object.keys(PROVIDERS).flatMap(planRow)),
+    h('h4', {}, 'Project folder (this project)'),
+    h('div', { class: 'row' }, h('span', {}, p.folder ? '📁 ' + p.folder : h('span', { class: 'hint' }, 'No folder selected.')),
+      h('button', { style: 'flex:none', onclick: async () => { await pickFolder(p); showSettings(); } }, 'Select folder…'),
+      h('button', { style: 'flex:none', disabled: !p.folder, onclick: () => saveLogs(p) }, 'Save logs to .composer/logs/')),
+    h('h4', {}, 'Local helper'), h('div', { class: 'hint' }, 'Optional. The helper script gives agents a shell (run_shell). It is not part of version 1.'),
+    h('div', { class: 'row' },
+      h('div', {}, h('label', {}, 'Address'), h('input', { value: settings.helper.url, onchange: e => { settings.helper.url = e.target.value.trim(); saveSettings(); } })),
+      h('div', {}, h('label', {}, 'Token'), h('input', { type: 'password', value: settings.helper.token, onchange: e => { settings.helper.token = e.target.value.trim(); saveSettings(); } })),
+      h('div', { style: 'flex:none;align-self:flex-end' }, h('button', { onclick: async () => { helperState.textContent = 'Checking…'; helperState.textContent = (await pingHelper()) ? ' Helper responds.' : ' No response.'; } }, 'Test'), helperState)),
+    h('h4', {}, 'Theme'), theme,
+    h('h4', {}, 'Export and import'),
+    h('div', { class: 'row', style: 'justify-content:flex-start' },
+      h('button', { style: 'flex:none', onclick: () => exportProject(p) }, 'Export this project'),
+      h('button', { style: 'flex:none', onclick: () => $('#importFile').click() }, 'Import project…')));
+}
+async function saveLogs(p) {
+  const ok = await ensurePerm(p, true); if (!ok) return toast('No access to the project folder.', 'err');
+  const data = { project: p.name, saved: new Date().toISOString(), log: p.log, blocks: p.blocks.map(b => ({ name: b.name, log: b.log })) };
+  if (await writeComposer(p, `logs/${new Date().toISOString().replace(/[:.]/g, '-')}.json`, JSON.stringify(data, null, 2))) toast('Logs saved.');
+}
+function exportProject(p) {
+  const data = structuredClone(p); data.export = { app: 'ai-composer', v: 1, at: new Date().toISOString() };
+  download(slug(p.name) + '.composer.json', JSON.stringify(data, null, 2));
+}
+$('#importFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.blocks)) throw new Error('This file is not an AI Composer project.');
+    const p = Object.assign(newProject(d.name || 'Imported'), d);
+    p.id = uid(); p.name = (d.name || 'Imported') + ' (import)'; p.folder = ''; delete p.export;
+    p.run = Object.assign(freshRun(), d.run || {}); if (isActive(p)) p.run.status = 'paused';
+    p.links ||= []; p.log ||= [];
+    for (const b of p.blocks) { b.usage ||= { in: 0, out: 0, tok: 0, usd: 0 }; b.log ||= []; b.skills ||= []; b.limit ||= { value: 500000, unit: 'tok' }; }
+    projects.set(p.id, p); saveProject(p, true); closeModal(); openProject(p.id); toast('Project imported.');
+  } catch (err) { toast('Import failed: ' + err.message, 'err'); }
+});
+
+function showSkills(selId) {
+  let sel = skills.find(s => s.id === selId) || skills[0];
+  const p = cur();
+  const save = () => { saveSkills(); for (const pr of projects.values()) writeSkillsIndex(pr); };
+  const editor = sel ? h('div', {},
+    h('label', {}, 'Name'), h('input', { value: sel.name, style: 'width:100%', onchange: e => { sel.name = e.target.value.trim() || sel.name; save(); showSkills(sel.id); } }),
+    h('label', {}, 'One-line description (the Organizer reads this)'), h('input', { value: sel.desc, style: 'width:100%', onchange: e => { sel.desc = e.target.value.trim(); save(); showSkills(sel.id); } }),
+    h('label', {}, 'Skill text (the agent gets this in its context)'), h('textarea', { rows: 12, value: sel.body, onchange: e => { sel.body = e.target.value; save(); } }),
+    h('div', { class: 'row', style: 'margin-top:8px;justify-content:flex-end' },
+      h('button', { style: 'flex:none;color:var(--bad)', onclick: () => { if (!confirm(`Delete skill "${sel.name}"?`)) return; skills = skills.filter(s => s !== sel); for (const pr of projects.values()) pr.blocks.forEach(b => b.skills = b.skills.filter(x => x !== sel.id)); save(); showSkills(); } }, 'Delete skill')))
+    : h('div', { class: 'hint' }, 'No skills yet.');
+  modal(title('Skills'),
+    h('div', { class: 'skills', style: 'margin-top:10px' },
+      h('div', {},
+        h('div', { class: 'list' }, ...skills.map(s => h('div', { class: s === sel ? 'on' : '', onclick: () => showSkills(s.id) }, h('strong', {}, s.name), h('span', { class: 'hint' }, s.desc)))),
+        h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: () => { const s = { id: uid(), name: 'New skill', desc: '', body: '' }; skills.push(s); save(); showSkills(s.id); } }, '+ Add skill'))),
+      editor),
+    h('div', { class: 'row', style: 'margin-top:12px' },
+      h('span', { class: 'hint' }, p.skillsAssigned ? 'The Organizer of this project already assigned skills.' : 'The Organizer assigns skills at the next run.'),
+      h('button', { style: 'flex:none', disabled: !p.skillsAssigned, onclick: () => { p.skillsAssigned = false; touch(p); showSkills(sel?.id); } }, 'Assign again at next run')));
+}
+
+/* ================= Wiring ================= */
+$('#newTab').onclick = createProject;
+$('#projectsBtn').onclick = showProjects;
+$('#settingsBtn').onclick = showSettings;
+$('#skillsBtn').onclick = () => showSkills();
+$('#task').oninput = e => { const p = cur(); p.task = e.target.value; saveProject(p); };
+$('#task').onkeydown = e => { if (e.key === 'Enter') startRun(cur()); };
+$('#mode').onchange = e => {
+  const p = cur(); p.mode = e.target.value;
+  if (p.mode === 'auto') { const q = p.run.outbox.splice(0); q.forEach(m => dispatch(p, m)); wake(p); }
+  touch(p);
+};
+$('#runBtn').onclick = () => startRun(cur());
+$('#pauseBtn').onclick = () => pause(cur());
+$('#stopBtn').onclick = () => { const p = cur(); if (isActive(p) || confirm('Stop the run? Open tasks are removed.')) stopRun(p); };
+$('#addBlockBtn').onclick = () => addChild(cur());
+$('#memBtn').onclick = () => updateMemory(cur(), 'Manual update (Update memory button)', false);
+$('#canvasWrap').addEventListener('pointerdown', e => { if (e.target.id === 'canvasWrap' || e.target.id === 'canvas' || e.target.id === 'blocks') { const p = cur(); if (selection.get(p.id)) select(p, null); } });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+window.addEventListener('beforeunload', e => {
+  for (const p of projects.values()) saveProject(p, true);
+  if ([...projects.values()].some(isActive)) { e.preventDefault(); e.returnValue = ''; }
+});
+setInterval(() => { for (const el of document.querySelectorAll('.cd[data-prov]')) el.textContent = cdText(el.dataset.prov); }, 1000);
+
+/* ================= Start ================= */
+(function init() {
+  if (!window.showDirectoryPicker) setTimeout(() => toast('Use Chrome or Edge. This browser has no File System Access API, so agents get no file tools.', 'err'), 500);
+  openTabs = openTabs.filter(id => index.some(e => e.id === id) && loadProject(id));
+  if (!openTabs.length) {
+    if (index.length) openProject(index[0].id); else createProject();
+    return;
+  }
+  if (!openTabs.includes(activeId)) activeId = openTabs[0];
+  saveTabs(); renderAll();
+})();
+</script>
+</body>
+</html>
