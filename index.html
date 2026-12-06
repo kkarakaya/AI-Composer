@@ -99,6 +99,8 @@ main.withproj #projPanel{display:block}
 .act .ab{padding:10px}
 .act .q{white-space:pre-wrap;margin-bottom:8px}
 .opt{display:block;width:100%;text-align:left;margin:4px 0;padding:8px 10px}
+.opt.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.qrow{padding:8px 0;border-bottom:1px solid var(--line)}.qrow .q{margin-bottom:2px}.qrow .opt{display:inline-block;width:auto;max-width:100%;margin:3px 6px 3px 0;padding:6px 10px}.qrow input{width:100%;margin-top:4px}
 .opt.rec{border-color:var(--accent)}
 .opt .tag{font-size:10px;color:var(--accent);margin-left:6px}
 .team{font-size:12px;margin:6px 0}.team div{padding:2px 0}
@@ -279,6 +281,7 @@ const BW = 184, BH = 100, GRID = 22;
 const MAX_STEPS = 12;
 const STE = 'Write all messages, reports, and notes in ASD-STE100 Simplified Technical English: short sentences, simple words, one instruction in each sentence, no filler.';
 const CHEAP_MODEL = { anthropic: 'claude-haiku-5-5', openai: 'gpt-6-luna', gemini: 'gemini-3.5-flash-lite' };
+const Q_MAX = 6; // max questions in one ask_user call
 const TRIM_AT = 30, TRIM_KEEP = 10;      // conversation messages: trim above TRIM_AT, keep the last ~TRIM_KEEP
 const REPORT_MAX = 900;                  // characters in one report to a parent (about 5 lines)           // model calls in one block activation
 const MSG_TOOLS = new Set(['send_task', 'send_report', 'done', 'ask_user']);
@@ -761,7 +764,7 @@ function toolsFor(p, b) {
   if (down.length) t.push({ name: 'send_task', description: 'Send a task to a child block or a linked block. Add the necessary files in "files" (with line ranges when useful), so that the receiver does not search.', schema: S({ to: { type: 'string', enum: [...new Set(down)], description: 'Block name' }, text: { type: 'string', description: 'The task' }, ...(hasFolder ? { files: fileSpec } : {}) }, ['to', 'text']) });
   if (up.length) t.push({ name: 'send_report', description: 'Send a short report (max 5 lines): what you did, the changed files, open items. Your full output stays in your log.', schema: S({ to: { type: 'string', enum: [...new Set(up)], description: 'Block name' }, text: { type: 'string', description: 'The report, max 5 short lines' } }) });
   if (isRoot) t.push({ name: 'done', description: 'Stop the run. Use only when the main task is complete.', schema: S({ summary: { type: 'string', description: 'Short final summary for the user' } }) });
-  t.push({ name: 'ask_user', description: 'Ask the user a question when you cannot continue without a decision. Give at least one suggested answer. Put the best one first.', schema: S({ question: { type: 'string' }, options: { type: 'array', items: { type: 'string' }, description: 'Suggested answers, best first (at least 1)' } }) });
+  t.push({ name: 'ask_user', description: `Ask the user questions. Use it only when you cannot decide yourself. Put ALL your questions in ONE call (max ${Q_MAX}). The app collects the questions of all agents and shows them to the user in one form. All answers come back to you in one message.`, schema: S({ questions: { type: 'array', description: `1 to ${Q_MAX} questions`, items: S({ question: { type: 'string', description: 'One short line' }, options: { type: 'array', items: { type: 'string' }, description: '1 to 4 short suggested answers, best first' } }) } }) });
   const below = isRoot ? descendants(p, b) : [];
   if (isRoot && below.length && skills.length && !p.skillsAssigned) t.push({ name: 'assign_skills', description: 'Assign skills to the blocks below you. Do this one time, at the start.', schema: S({ assignments: { type: 'array', items: S({ agent: { type: 'string', enum: below.map(x => x.name) }, skills: { type: 'array', items: { type: 'string', enum: skills.map(x => x.name) } } }) } }) });
   if (isRoot && below.length) t.push({ name: 'share_context', description: 'Give short background that all agents must know (goals, rules, file layout). It replaces the earlier context. Every agent sees it.', schema: S({ text: { type: 'string' } }) });
@@ -799,7 +802,7 @@ function systemFor(p, b) {
     isRoot ? '- When the main task is complete, call done with a short final summary.' : '',
     handles.has(p.id) ? '- Files: use read_file, write_file and list_files. Paths are relative to the project folder.' : '- No project folder is selected, so you have no file tools.',
     isRoot && handles.has(p.id) ? '- Memory: the memory summary is in your first message. Use read_memory to read only the parts that you need. When a report completes an important part, use record_done. Keep todo.md correct with add_todo and complete_todo.' : '',
-    '- If you need a decision from the user, use ask_user with suggested answers. Then continue with other work or stop your turn.',
+    '- Ask the user only when you cannot decide yourself. Put all your questions in one ask_user call: each question is one short line with 1 to 4 short suggested answers, best first. Do not ask what the task, the context, or an earlier answer already tells you. Then do the work that does not need the answers, or stop your turn.',
     kids.length || links.length ? '- With each task, give the files that the receiver must read in "files" (a context pack), with line ranges when useful.' : '',
     '- Reports to your parent: max 5 short lines: what you did, the changed files, open items.',
     `- ${STE}`,
@@ -830,18 +833,23 @@ async function runTool(p, b, call) {
         return { text: 'The run will stop.' };
       }
       case 'ask_user': {
-        const opts = (Array.isArray(a.options) ? a.options : []).map(String).filter(Boolean);
-        if (!opts.length) return { err: true, text: 'Give at least one suggested answer in options.' };
+        let list = Array.isArray(a.questions) ? a.questions : a.question ? [{ question: a.question, options: a.options }] : [];
+        list = list.map(x => ({ q: String(x?.question || '').trim(), options: [...new Set((Array.isArray(x?.options) ? x.options : []).map(o => String(o).trim()).filter(Boolean))].slice(0, 4) })).filter(x => x.q);
+        if (!list.length) return { err: true, text: 'Give at least one question in questions.' };
+        if (list.length > Q_MAX) return { err: true, text: `Too many questions (${list.length}). Ask max ${Q_MAX}: only the important ones.` };
+        if (list.some(x => !x.options.length)) return { err: true, text: 'Give at least one suggested answer for each question.' };
+        const txt = list.map((x, i) => `${i + 1}. ${x.q}\n   ${x.options.map((o, k) => `${String.fromCharCode(97 + k)}) ${o}`).join('  ')}`).join('\n');
         if (p.mode === 'auto') {
-          logTo(p, b, { dir: 'note', kind: 'note', text: `Question: ${a.question}\nAuto mode chose: ${opts[0]}` });
-          projLog(p, { from: b.name, to: 'You', kind: 'note', text: `Question (auto answer "${opts[0]}"): ${trunc(a.question, 300)}` });
-          return { text: `Auto mode: use the first suggestion: "${opts[0]}".` };
+          const ans = list.map((x, i) => `${i + 1}. ${x.q} → ${x.options[0]}`).join('\n');
+          logTo(p, b, { dir: 'note', kind: 'note', text: `Questions (auto mode chose the first suggestion):\n${ans}` });
+          projLog(p, { from: b.name, to: 'You', kind: 'note', text: `Questions (auto answers):\n${trunc(ans, 600)}` });
+          return { text: `Auto mode answers (first suggestion):\n${ans}` };
         }
-        const q = { id: uid(), from: b.id, q: String(a.question || ''), options: opts, t: Date.now() };
-        p.run.questions.push(q); setNow(p, b, 'Waits for your answer: ' + firstSentence(q.q));
-        logTo(p, b, { dir: 'out', kind: 'question', peer: 'You', text: q.q + '\n' + opts.map((o, i) => `${i + 1}. ${o}`).join('\n') });
-        notifyAction(p, `${b.name} has a question.`);
-        return { text: 'The question is with the user. The answer comes later as a new message.' };
+        for (const x of list) addQuestion(p, b, x);
+        setNow(p, b, `Waits for your answers (${list.length} questions).`);
+        logTo(p, b, { dir: 'out', kind: 'question', peer: 'You', text: txt });
+        notifyAction(p, '', true);
+        return { text: 'The questions are with the user. All answers come later in one message. Do the work that does not need the answers, or stop your turn.' };
       }
       case 'assign_skills': {
         const below = descendants(p, b); let n = 0;
@@ -933,13 +941,30 @@ function queueMsg(p, msg) {
   msg.t = Date.now();
   if (p.mode === 'full') { p.run.outbox.push(msg); notifyAction(p, `${nameOf(p, msg.from)} wants to send a ${msg.kind}.`, true); } else dispatch(p, msg);
 }
-function answerQuestion(p, qid, text) {
-  const i = p.run.questions.findIndex(q => q.id === qid); if (i < 0) return;
-  const q = p.run.questions.splice(i, 1)[0]; const b = blockById(p, q.from);
-  projLog(p, { from: 'You', to: nameOf(p, q.from), kind: 'answer', text: `Q: ${trunc(q.q, 300)}\nA: ${text}` });
-  if (b) dispatch(p, { id: uid(), from: 'user', to: b.id, kind: 'answer', text: `Your question: ${q.q}\nAnswer: ${text}` });
+// Questions of all agents go into one list. The same question from two agents becomes one item.
+const qKey = t => String(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+function addQuestion(p, b, x) {
+  const old = p.run.questions.find(q => qKey(q.q) === qKey(x.q));
+  if (old) { (old.froms ||= [old.from]); if (!old.froms.includes(b.id)) old.froms.push(b.id); old.options = [...new Set([...old.options, ...x.options])].slice(0, 5); return; }
+  p.run.questions.push({ id: uid(), from: b.id, froms: [b.id], q: x.q, options: x.options, t: Date.now() });
+}
+// The form is ready when no agent works and no agent has messages to do. Then no more questions can come now.
+function questionsReady(p) { return p.run.questions.length > 0 && !rt(p).working && !p.blocks.some(b => p.run.inbox[b.id]?.length); }
+// Send all answers in one go: one message for each agent (one model call for each agent).
+function answerQuestions(p, answers, note) {
+  const qs = p.run.questions.splice(0); p.run.qNotified = false; if (!qs.length) return;
+  note = String(note || '').trim(); const by = new Map();
+  for (const q of qs) {
+    const a = String(answers?.[q.id] ?? '').trim() || q.options[0];
+    for (const f of q.froms || [q.from]) { if (!by.has(f)) by.set(f, []); by.get(f).push([q.q, a]); }
+  }
+  for (const [id, list] of by) {
+    if (!blockById(p, id)) continue;
+    dispatch(p, { id: uid(), from: 'user', to: id, kind: 'answer', text: list.map(([q, a], i) => `${i + 1}. ${q}\n→ ${a}`).join('\n') + (note ? `\nNote: ${note}` : '') });
+  }
   wake(p); touch(p);
 }
+function answerQuestion(p, qid, text) { answerQuestions(p, { [qid]: text }); }
 // A one-time note from the user to one agent. A busy agent gets it at its next step.
 function sendNote(p, b, text) {
   text = String(text || '').trim(); if (!text) return;
@@ -984,7 +1009,7 @@ async function packFiles(p, files) {
   return '\n\n[Context pack: read these first]' + out;
 }
 function fmtIncoming(p, m) {
-  if (m.from === 'user') return m.kind === 'task' ? `[Main task from the user]\n${m.text}` : m.kind === 'answer' ? `[Answer from the user]\n${m.text}` : `[Note from the user]\n${m.text}`;
+  if (m.from === 'user') return m.kind === 'task' ? `[Main task from the user]\n${m.text}` : m.kind === 'answer' ? `[Answers from the user]\n${m.text}` : `[Note from the user]\n${m.text}`;
   if (m.from === 'app') return `[Note from the app]\n${m.text}`;
   return `[${m.kind === 'task' ? 'Task' : 'Report'} from ${nameOf(p, m.from)}]\n${m.text}`;
 }
@@ -1044,7 +1069,7 @@ async function kickoff(p) {
   if (!r.ctrl || r.ctrl.signal.aborted) r.ctrl = new AbortController();
   p.run.kicked = true; p.run.proposal = null; setStatus(p, 'running', '');
   const summary = await readComposer(p, 'summary.md');
-  const steps = [];
+  const steps = p.mode === 'full' ? ['If you need decisions from the user, ask all of them now in one ask_user call. Send only the tasks that do not need the answers.'] : [];
   if (handles.has(p.id)) steps.push('Write the starting files that the team needs (write_file), only if they help.');
   if (below.length && skills.length && !p.skillsAssigned) steps.push(`Assign skills to the blocks below you (assign_skills). Skills: ${skills.map(s => `${s.name} (${s.desc})`).join('; ')}.`);
   if (below.length) steps.push('Give the short background that all agents must know (share_context). Do not repeat it in the tasks.', 'Send a short task to each child that has work now (send_task).');
@@ -1168,7 +1193,11 @@ async function runLoop(p) {
       if (p.run.status === 'waiting') setStatus(p, 'running');
       const b = nextBlock(p);
       if (!b) {
-        if (p.run.questions.length || p.run.proposal || rt(p).shell) { if (p.run.status !== 'waiting') setStatus(p, 'waiting'); await waitWake(p); continue; }
+        if (p.run.questions.length || p.run.proposal || rt(p).shell) {
+          if (p.run.status !== 'waiting') setStatus(p, 'waiting');
+          if (p.run.questions.length && !p.run.qNotified) { p.run.qNotified = true; notifyAction(p, p.run.questions.length === 1 ? 'A question waits for you.' : `${p.run.questions.length} questions wait for you. Answer all of them in one form.`); }
+          await waitWake(p); continue;
+        }
         const root = rootOf(p);
         if (p.run.nudges < 2 && root) { p.run.nudges++; dispatch(p, { id: uid(), from: 'app', to: root.id, kind: 'note', text: 'No messages are waiting. Continue the work: send tasks, or call done if the main task is complete.' }); continue; }
         setStatus(p, 'paused'); toast(`${p.name}: no more messages. The run is paused.`); break;
@@ -1370,7 +1399,7 @@ function renderCanvas() {
 }
 function blockState(p, b) {
   if (limitProblem(b)) return { cls: 'err', label: 'Stopped: limit reached' };
-  if (actionItems(p).some(a => a.from === b.id)) return { cls: 'wait', label: 'Waits for you' };
+  if (actionItems(p).some(a => actFrom(a, b))) return { cls: 'wait', label: 'Waits for you' };
   if (rt(p).working === b.id) return { cls: 'run', label: 'Working' };
   if (p.run.inbox[b.id]?.length) return { cls: 'queue', label: 'Has messages to do' };
   if (p.run.status === 'error' && b.log.at(-1)?.kind === 'error') return { cls: 'err', label: 'Error' };
@@ -1392,7 +1421,7 @@ function blockEl(p, b) {
   ring.setAttribute('class', 'ring'); ring.setAttribute('viewBox', '0 0 36 36');
   ring.innerHTML = `<circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" cx="18" cy="18" r="15" stroke="${ringColor(pct)}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/>`;
   const inbox = p.run.inbox[b.id]?.length || 0;
-  const st = blockState(p, b), acts = actionItems(p).filter(a => a.from === b.id);
+  const st = blockState(p, b), acts = actionItems(p).filter(a => actFrom(a, b));
   const el = h('div', {
     class: 'block' + (selection.get(p.id) === b.id ? ' sel' : '') + (r.working === b.id ? ' working' : '') + (limitProblem(b) ? ' stopped' : ''),
     style: `left:${b.x}px;top:${b.y}px`, 'data-id': b.id, onpointerdown: e => startDrag(e, p, b),
@@ -1613,17 +1642,18 @@ function actionItems(p) {
   const out = [], r = rt(p);
   if (p.run.proposal) out.push({ type: 'proposal', id: 'proposal', from: rootOf(p)?.id, t: 0 });
   if (r.shell) out.push({ type: 'shell', id: 'shell', from: r.shell.from, t: 1 });
-  for (const q of p.run.questions) out.push({ type: 'q', id: q.id, from: q.from, t: q.t || 2, q });
+  if (p.run.questions.length) out.push({ type: 'qs', id: 'questions', from: p.run.questions[0].from, froms: [...new Set(p.run.questions.flatMap(q => q.froms || [q.from]))], t: p.run.questions[0].t || 2 });
   if (p.mode === 'full') for (const m of p.run.outbox) out.push({ type: 'msg', id: m.id, from: m.from, t: m.t || 2, m });
   return out.sort((a, b) => a.t - b.t);
 }
+const actFrom = (a, b) => a.from === b.id || !!a.froms?.includes(b.id);
 let actSig = '', actOpen = null;
 function renderActionsLive(force) {
   const p = cur(), list = document.getElementById('actList'); if (!p || !list) return;
-  const items = actionItems(p), sig = items.map(i => i.id).join() + '|' + (actOpen || '');
+  const items = actionItems(p), qsig = p.run.questions.length + (questionsReady(p) ? 'r' : ''), sig = items.map(i => i.id).join() + '|' + (actOpen || '') + qsig;
   if (!force && sig === actSig) return;
   if (!items.some(i => i.id === actOpen)) actOpen = items[0]?.id || null;
-  actSig = items.map(i => i.id).join() + '|' + (actOpen || '');
+  actSig = items.map(i => i.id).join() + '|' + (actOpen || '') + qsig;
   list.replaceChildren(...(items.length ? items.map(it => h('div', { class: 'act' },
     h('div', { class: 'ah', onclick: () => { actOpen = actOpen === it.id ? null : it.id; renderActionsLive(true); } },
       h('span', { class: 'led wait' }), h('span', { class: 'w' }, actTitle(p, it)), h('span', { class: 'hint' }, actOpen === it.id ? '▾' : '▸')),
@@ -1633,17 +1663,28 @@ function renderActionsLive(force) {
 }
 function actTitle(p, it) {
   const who = nameOf(p, it.from);
-  return it.type === 'proposal' ? 'Team proposal from the Organizer' : it.type === 'shell' ? `${who}: shell command` : it.type === 'q' ? `${who} asks: ${firstSentence(it.q.q)}` : `${who} → ${it.m.kind === 'done' ? 'done' : nameOf(p, it.m.to)} (${it.m.kind})`;
+  return it.type === 'proposal' ? 'Team proposal from the Organizer' : it.type === 'shell' ? `${who}: shell command` : it.type === 'qs' ? `Questions (${p.run.questions.length}) from ${it.froms.map(id => nameOf(p, id)).join(', ')}` : `${who} → ${it.m.kind === 'done' ? 'done' : nameOf(p, it.m.to)} (${it.m.kind})`;
 }
 function actBody(p, it, onDone) {
   const fin = () => { onDone(); renderPanel(); };
-  if (it.type === 'q') {
-    const ta = h('textarea', { rows: 2, placeholder: 'Or write your own answer…' });
-    const send = v => { if (!String(v).trim()) return; answerQuestion(p, it.id, String(v).trim()); fin(); };
-    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(ta.value); });
-    return h('div', {}, h('div', { class: 'q' }, it.q.q),
-      ...it.q.options.map((o, i) => h('button', { class: 'opt' + (i === 0 ? ' rec' : ''), onclick: () => send(o) }, o, i === 0 ? h('span', { class: 'tag' }, 'suggested') : null)),
-      h('div', { class: 'row', style: 'align-items:flex-end;margin-top:6px' }, ta, h('button', { class: 'primary', style: 'flex:none', onclick: () => send(ta.value) }, 'Send')));
+  if (it.type === 'qs') {
+    // One form for all questions. One click sends all answers.
+    const qs = [...p.run.questions], pick = {}, own = {};
+    const rows = qs.map((q, n) => {
+      pick[q.id] = q.options[0];
+      const mark = () => btns.forEach((x, i) => x.classList.toggle('on', !own[q.id].value.trim() && q.options[i] === pick[q.id]));
+      const btns = q.options.map((o, i) => h('button', { class: 'opt' + (i === 0 ? ' rec on' : ''), onclick: () => { pick[q.id] = o; own[q.id].value = ''; mark(); } }, o, i === 0 ? h('span', { class: 'tag' }, 'suggested') : null));
+      own[q.id] = h('input', { placeholder: 'Or your own answer…', oninput: mark });
+      return h('div', { class: 'qrow' }, h('div', { class: 'q' }, `${n + 1}. ${q.q}`, h('span', { class: 'hint' }, ' · ' + (q.froms || [q.from]).map(id => nameOf(p, id)).join(', '))), ...btns, own[q.id]);
+    });
+    const note = h('textarea', { rows: 2, placeholder: 'Note for all these agents (optional)' });
+    const send = useOwn => { const ans = {}; for (const q of qs) ans[q.id] = useOwn ? (own[q.id].value.trim() || pick[q.id]) : q.options[0]; answerQuestions(p, ans, useOwn ? note.value : ''); fin(); };
+    return h('div', {},
+      questionsReady(p) ? null : h('div', { class: 'hint', style: 'margin-bottom:6px' }, 'Agents still work, so more questions can come. You can answer now or wait.'),
+      ...rows, note,
+      h('div', { class: 'row', style: 'margin-top:6px;flex-wrap:wrap' },
+        h('button', { class: 'primary', onclick: () => send(true) }, `Send all answers (${qs.length})`),
+        h('button', { onclick: () => send(false) }, 'Use all suggestions')));
   }
   if (it.type === 'msg' || it.type === 'shell') {
     const text = it.type === 'shell' ? rt(p).shell.cmd : it.m.text;
@@ -1876,7 +1917,7 @@ $('#mode').onchange = e => {
   const p = cur(); p.mode = e.target.value;
   if (p.mode === 'auto') {
     const q = p.run.outbox.splice(0); q.forEach(m => dispatch(p, m));
-    for (const x of [...p.run.questions]) answerQuestion(p, x.id, x.options[0] + ' (auto mode)');
+    answerQuestions(p, {}, 'Auto mode chose the first suggestions.');
     if (p.run.proposal) { buildTeam(p); kickoff(p); }
     wake(p);
   }
