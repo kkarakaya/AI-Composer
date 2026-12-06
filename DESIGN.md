@@ -123,10 +123,17 @@ In the side panel of a block, you can send a one-time note to that agent (for ex
 
 ### Questions from agents
 
-An agent can ask you a question with `ask_user`. Each question has one or more suggested answers. The first is the best.
+Each question costs model calls and requests (RPD). Thus the app asks all questions in one batch:
 
-- **Full control:** a yellow **!** shows on the block, and the app tells you. Click the **!** to open the question in a popup. Click a suggestion, or write your own answer.
-- **Auto:** the app uses the first suggestion. It does not stop.
+1. **One call for each agent.** An agent puts all its questions in one `ask_user` call (max 6). Each question is one short line with 1 to 4 short suggested answers. The first is the best. The agent asks only when it cannot decide itself.
+2. **Questions first at the start.** In full control, the start message tells the Organizer to ask all its questions in its first turn. It sends only the tasks that do not need the answers.
+3. **The agents do not wait.** After `ask_user`, an agent does the work that does not need the answers, or it stops its turn.
+4. **One list.** The app collects the questions of all agents in one list. When two agents ask the same question, the list shows it one time with the names of the two agents.
+5. **One form.** When no agent works and no agent has messages to do, more questions cannot come. Then the app tells you one time. The Actions panel shows one item: "Questions (N) from …". On a phone, the **!** opens the same form in a popup. You can also answer before this time.
+6. **One answer.** In the form, the suggested answer of each question is selected. You can select another suggestion or write your own answer. You can add one note for all these agents. **Send all answers** sends everything. **Use all suggestions** sends the first suggestions.
+7. **One message back for each agent.** Each agent gets all its answers in one message, so it needs only one model call for them.
+
+- **Auto:** the app does not stop. The agent gets the first suggestion of each question as the tool result. It does not need an extra call. The start message has no question step.
 
 The **!** shows only when you must do something: a question, a message to approve, a shell command to approve, or a team proposal.
 
@@ -139,7 +146,7 @@ Agents use tool calls to send messages. Each agent gets these tools:
 | `send_task`     | Send a task to a child or a linked block. It can include a context pack (see below). |
 | `send_report`   | Send a short report (max 5 lines) to the parent or a linked block. |
 | `done`          | Organizer only. Stop the run.             |
-| `ask_user`      | Ask you a question with suggested answers. |
+| `ask_user`      | Ask you all its questions in one call, with suggested answers. |
 | `assign_skills` | Organizer only. Assign skills (first turn). |
 | `share_context` | Organizer only. Background for all agents. |
 | `record_done`, `add_todo`, `complete_todo`, `read_memory` | Organizer only. Memory (section 11). |
