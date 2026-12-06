@@ -136,8 +136,8 @@ Agents use tool calls to send messages. Each agent gets these tools:
 
 | Tool            | Use                                       |
 |-----------------|-------------------------------------------|
-| `send_task`     | Send a task to a child or a linked block. |
-| `send_report`   | Send a report to the parent or a linked block. |
+| `send_task`     | Send a task to a child or a linked block. It can include a context pack (see below). |
+| `send_report`   | Send a short report (max 5 lines) to the parent or a linked block. |
 | `done`          | Organizer only. Stop the run.             |
 | `ask_user`      | Ask you a question with suggested answers. |
 | `assign_skills` | Organizer only. Assign skills (first turn). |
@@ -146,6 +146,13 @@ Agents use tool calls to send messages. Each agent gets these tools:
 | File and code tools | See section 9.                        |
 
 The app makes sure that a block uses only the links that it is permitted to use.
+
+### Token savings
+
+- **Context pack:** When a folder is open, `send_task` has an optional `files` list: a path, and a line range if it is useful. The app adds the text of these files (with line numbers, max 24,000 characters) to the task. The agent reads them first. Then it does not need to search the folder.
+- **Short reports:** A report is max 5 short lines (max 900 characters): what was done, the changed files, open items. The app rejects a longer report and asks for a shorter one. The full output stays in the log of the block.
+- **History trim:** When the history of an agent has more than 30 messages, the app keeps the last 10 messages. A cheap model changes the older messages into one short summary (max 12 lines). The cheap models are Haiku 5.5, GPT-6 Luna, and Gemini 3.5 Flash-Lite. A custom provider uses its own model. The log shows a note when this occurs.
+- **Simplified English:** All agents, the Organizer too, write in ASD-STE100 Simplified Technical English. This rule is in every system prompt. Reports, memory items, and history summaries are short.
 
 ### Control modes
 
@@ -233,7 +240,7 @@ Tools for agents:
 
 | Tool         | Use                          |
 |--------------|------------------------------|
-| `read_file`  | Read a file in the folder.   |
+| `read_file`  | Read a file in the folder. Optional `from` and `to` lines. |
 | `write_file` | Write a file in the folder.  |
 | `list_files` | List files in the folder.    |
 | `run_js`     | Run JavaScript in the sandbox. |

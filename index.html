@@ -276,7 +276,11 @@ const BUILTIN = new Set(['anthropic', 'openai', 'gemini']);
 const PERIODS = { '5h': 5 * 3600e3, '1d': 864e5, '7d': 7 * 864e5, '1M': 'month' };
 const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
 const BW = 184, BH = 100, GRID = 22;
-const MAX_STEPS = 12;           // model calls in one block activation
+const MAX_STEPS = 12;
+const STE = 'Write all messages, reports, and notes in ASD-STE100 Simplified Technical English: short sentences, simple words, one instruction in each sentence, no filler.';
+const CHEAP_MODEL = { anthropic: 'claude-haiku-5-5', openai: 'gpt-6-luna', gemini: 'gemini-3.5-flash-lite' };
+const TRIM_AT = 30, TRIM_KEEP = 10;      // conversation messages: trim above TRIM_AT, keep the last ~TRIM_KEEP
+const REPORT_MAX = 900;                  // characters in one report to a parent (about 5 lines)           // model calls in one block activation
 const MSG_TOOLS = new Set(['send_task', 'send_report', 'done', 'ask_user']);
 const WORKER_MODEL = { anthropic: 'claude-sonnet-5-5', openai: 'gpt-6.2-sol', gemini: 'gemini-3.8-flash' };
 const PROMPTS = {
@@ -753,15 +757,16 @@ function toolsFor(p, b) {
   const t = [], r = rt(p), root = rootOf(p), isRoot = root && root.id === b.id, hasFolder = handles.has(p.id);
   const parent = blockById(p, b.parent), kids = childrenOf(p, b), links = linkedOf(p, b);
   const down = [...kids, ...links].map(x => x.name), up = [...(parent ? [parent] : []), ...links].map(x => x.name);
-  if (down.length) t.push({ name: 'send_task', description: 'Send a task to a child block or a linked block.', schema: S({ to: { type: 'string', enum: [...new Set(down)], description: 'Block name' }, text: { type: 'string', description: 'The task' } }) });
-  if (up.length) t.push({ name: 'send_report', description: 'Send a report to your parent or a linked block.', schema: S({ to: { type: 'string', enum: [...new Set(up)], description: 'Block name' }, text: { type: 'string', description: 'The report' } }) });
+  const fileSpec = { type: 'array', description: 'Context pack: the files that the receiver must read first. The app adds their text to the task.', items: S({ path: { type: 'string' }, from: { type: 'integer', description: 'First line (optional)' }, to: { type: 'integer', description: 'Last line (optional)' } }, ['path']) };
+  if (down.length) t.push({ name: 'send_task', description: 'Send a task to a child block or a linked block. Add the necessary files in "files" (with line ranges when useful), so that the receiver does not search.', schema: S({ to: { type: 'string', enum: [...new Set(down)], description: 'Block name' }, text: { type: 'string', description: 'The task' }, ...(hasFolder ? { files: fileSpec } : {}) }, ['to', 'text']) });
+  if (up.length) t.push({ name: 'send_report', description: 'Send a short report (max 5 lines): what you did, the changed files, open items. Your full output stays in your log.', schema: S({ to: { type: 'string', enum: [...new Set(up)], description: 'Block name' }, text: { type: 'string', description: 'The report, max 5 short lines' } }) });
   if (isRoot) t.push({ name: 'done', description: 'Stop the run. Use only when the main task is complete.', schema: S({ summary: { type: 'string', description: 'Short final summary for the user' } }) });
   t.push({ name: 'ask_user', description: 'Ask the user a question when you cannot continue without a decision. Give at least one suggested answer. Put the best one first.', schema: S({ question: { type: 'string' }, options: { type: 'array', items: { type: 'string' }, description: 'Suggested answers, best first (at least 1)' } }) });
   const below = isRoot ? descendants(p, b) : [];
   if (isRoot && below.length && skills.length && !p.skillsAssigned) t.push({ name: 'assign_skills', description: 'Assign skills to the blocks below you. Do this one time, at the start.', schema: S({ assignments: { type: 'array', items: S({ agent: { type: 'string', enum: below.map(x => x.name) }, skills: { type: 'array', items: { type: 'string', enum: skills.map(x => x.name) } } }) } }) });
   if (isRoot && below.length) t.push({ name: 'share_context', description: 'Give short background that all agents must know (goals, rules, file layout). It replaces the earlier context. Every agent sees it.', schema: S({ text: { type: 'string' } }) });
   if (hasFolder) {
-    t.push({ name: 'read_file', description: 'Read a text file in the project folder.', schema: S({ path: { type: 'string', description: 'Relative path' } }) });
+    t.push({ name: 'read_file', description: 'Read a text file in the project folder. Give a line range to read only a part.', schema: S({ path: { type: 'string', description: 'Relative path' }, from: { type: 'integer', description: 'First line (optional)' }, to: { type: 'integer', description: 'Last line (optional)' } }, ['path']) });
     t.push({ name: 'write_file', description: 'Write (create or replace) a text file in the project folder.', schema: S({ path: { type: 'string', description: 'Relative path' }, content: { type: 'string' } }) });
     t.push({ name: 'list_files', description: 'List files in the project folder (recursive).', schema: S({ path: { type: 'string', description: 'Relative folder path. Empty for the root.' } }, []) });
   }
@@ -795,6 +800,9 @@ function systemFor(p, b) {
     handles.has(p.id) ? '- Files: use read_file, write_file and list_files. Paths are relative to the project folder.' : '- No project folder is selected, so you have no file tools.',
     isRoot && handles.has(p.id) ? '- Memory: the memory summary is in your first message. Use read_memory to read only the parts that you need. When a report completes an important part, use record_done. Keep todo.md correct with add_todo and complete_todo.' : '',
     '- If you need a decision from the user, use ask_user with suggested answers. Then continue with other work or stop your turn.',
+    kids.length || links.length ? '- With each task, give the files that the receiver must read in "files" (a context pack), with line ranges when useful.' : '',
+    '- Reports to your parent: max 5 short lines: what you did, the changed files, open items.',
+    `- ${STE}`,
   ];
   if (!isRoot && p.run.context) L.push('', 'Team context (from the Organizer):', p.run.context);
   if (sk.length) L.push('', 'Your skills:', ...sk.map(s => `## ${s.name}\n${s.body}`));
@@ -811,7 +819,9 @@ async function runTool(p, b, call) {
         const allowed = kind === 'task' ? [...childrenOf(p, b), ...linkedOf(p, b)] : [...(b.parent ? [blockById(p, b.parent)] : []), ...linkedOf(p, b)];
         if (!to || !allowed.some(x => x.id === to.id)) return { err: true, text: `Not permitted. You can send a ${kind} only to: ${allowed.map(x => x.name).join(', ') || 'nobody'}.` };
         if (!a.text) return { err: true, text: 'The text is empty.' };
-        queueMsg(p, { id: uid(), from: b.id, to: to.id, kind, text: String(a.text) });
+        if (kind === 'report' && String(a.text).length > REPORT_MAX) return { err: true, text: `The report is too long (${String(a.text).length} characters). Send max 5 short lines (max ${REPORT_MAX} characters): what you did, the changed files, open items.` };
+        const files = kind === 'task' && Array.isArray(a.files) ? a.files.filter(f => f && f.path).slice(0, 12).map(f => ({ path: String(f.path), from: f.from, to: f.to })) : undefined;
+        queueMsg(p, { id: uid(), from: b.id, to: to.id, kind, text: String(a.text), files });
         return { text: p.mode === 'full' ? `Queued for the user's approval, then it goes to ${to.name}.` : `Sent to ${to.name}.` };
       }
       case 'done': {
@@ -853,7 +863,7 @@ async function runTool(p, b, call) {
         await writeComposer(p, 'done.md', (t ? t.replace(/\n*$/, '\n') : '# Done\n\n') + `${n}. ${String(a.text || '').trim()} Why: ${String(a.why || '').trim()}\n`);
         return { text: `Recorded done item ${n}.` };
       }
-      case 'read_file': { const root = await needFolder(p); return { text: trunc(await fsRead(root, a.path), 60000) }; }
+      case 'read_file': { const root = await needFolder(p); return { text: trunc(sliceLines(await fsRead(root, a.path), a.from, a.to), 60000) }; }
       case 'write_file': { const root = await needFolder(p); await fsWrite(root, a.path, String(a.content ?? '')); return { text: `Wrote ${a.path} (${String(a.content ?? '').length} chars).` }; }
       case 'list_files': { const root = await needFolder(p); return { text: await fsList(root, a.path || '') }; }
       case 'run_js': return runJs(String(a.code || ''));
@@ -955,6 +965,24 @@ function dispatch(p, msg) {
   if (to) logTo(p, to, { dir: 'in', kind: msg.kind, peer: nameOf(p, msg.from), text: msg.text });
   touch(p);
 }
+function sliceLines(text, from, to) {
+  if (!from && !to) return text;
+  const lines = text.split('\n'), a = Math.max(1, from || 1), z = Math.min(lines.length, to || lines.length);
+  return lines.slice(a - 1, z).map((l, i) => `${a + i}: ${l}`).join('\n');
+}
+// Context pack: add the text of the listed files to the task, so the agent does not search.
+async function packFiles(p, files) {
+  if (!files?.length) return '';
+  const root = await ensurePerm(p, false); if (!root) return '\n\nFiles to read first: ' + files.map(f => f.path).join(', ');
+  let out = '', left = 24000;
+  for (const f of files) {
+    let t; try { t = sliceLines(await fsRead(root, f.path), f.from, f.to); } catch { t = '(file not found)'; }
+    const head = `\n\n--- ${f.path}${f.from || f.to ? ` (lines ${f.from || 1}-${f.to || 'end'})` : ''} ---\n`;
+    if (left <= 0) { out += `${head}(not added: the context pack is full. Use read_file.)`; continue; }
+    t = t.length > left ? t.slice(0, left) + '\n… (cut. Use read_file for more.)' : t; left -= t.length; out += head + t;
+  }
+  return '\n\n[Context pack: read these first]' + out;
+}
 function fmtIncoming(p, m) {
   if (m.from === 'user') return m.kind === 'task' ? `[Main task from the user]\n${m.text}` : m.kind === 'answer' ? `[Answer from the user]\n${m.text}` : `[Note from the user]\n${m.text}`;
   if (m.from === 'app') return `[Note from the app]\n${m.text}`;
@@ -1041,7 +1069,7 @@ async function proposeTeam(p, feedback) {
     agents: { type: 'array', items: S({ name: { type: 'string' }, role: { type: 'string' }, parent: { type: 'string', description: `"${root.name}" or the name of another proposed agent` }, prompt: { type: 'string', description: 'The task of the agent, 1 to 3 short sentences' }, model: { type: 'string', enum: models } }, ['name', 'role', 'parent', 'prompt']) },
     links: { type: 'array', description: 'Optional. Extra links between agents that must talk directly.', items: S({ a: { type: 'string' }, b: { type: 'string' } }) },
   }, ['reason', 'agents']) };
-  const sys = `You are "${root.name}", the Organizer of a team of AI agents in AI Composer. You plan the team. You do not do the task now.`;
+  const sys = `You are "${root.name}", the Organizer of a team of AI agents in AI Composer. You plan the team. You do not do the task now. ${STE}`;
   const modelInfo = (avail.length ? avail : [root.provider]).map(k => `${PROVIDERS[k].label}: ${PROVIDERS[k].models.join(', ')}${customOf(k)?.price ? ` ($${customOf(k).price[0]}/$${customOf(k).price[1]} per 1M tokens)` : ''}`).join('\n');
   const prompt = `Main task:\n${p.run.goal || p.task}\n\nPropose a small team of agents below you for this task (usually 2 to 6). Add layers only when they help. Keep the prompts short. Use cheaper models for simple work.\nAvailable models:\n${modelInfo}` +
     (feedback ? `\n\nThe user wants changes to your last proposal:\n${feedback}\n\nLast proposal:\n${JSON.stringify(p.run.lastProposal)}` : '') + '\n\nCall propose_team one time.';
@@ -1161,7 +1189,10 @@ async function activate(p, b) {
   if (items.some(i => i.from !== 'app')) p.run.nudges = 0;
   const conv = p.run.conv[b.id] ||= [];
   repairConv(conv);
-  const first = { role: 'user', content: [{ type: 'text', text: items.map(m => fmtIncoming(p, m)).join('\n\n') }] };
+  await trimHistory(p, b, conv);
+  const parts = [];
+  for (const m of items) parts.push(fmtIncoming(p, m) + (m.kind === 'task' ? await packFiles(p, m.files) : ''));
+  const first = { role: 'user', content: [{ type: 'text', text: parts.join('\n\n') }] };
   conv.push(first);
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
@@ -1183,6 +1214,7 @@ async function activate(p, b) {
         const ends = MSG_TOOLS.has(c.name) && !(c.name === 'ask_user' && p.mode === 'auto');
         if (!ends) { onlyMsg = false; logTo(p, b, { dir: 'note', kind: 'tool', text: `${c.name}(${trunc(JSON.stringify(c.input), 300)})` }); setNow(p, b, toolNow(c)); }
         const out = await runTool(p, b, c);
+        if (out.err) onlyMsg = false;
         if (!MSG_TOOLS.has(c.name) || out.err) logTo(p, b, { dir: 'note', kind: out.err ? 'error' : 'tool', text: '→ ' + trunc(out.text, 600) });
         results.push({ type: 'tool_result', id: c.id, name: c.name, content: String(out.text ?? ''), is_error: !!out.err });
       }
@@ -1201,6 +1233,25 @@ async function activate(p, b) {
     if (b.now.startsWith('Works') || b.now.startsWith('Runs') || b.now.startsWith('Writes') || b.now.startsWith('Reads')) setNow(p, b, 'Finished its turn. Waits for messages.');
     touch(p, b);
   }
+}
+// When a conversation gets long, keep the last turns and change the older turns into one short summary (cheap model).
+async function trimHistory(p, b, conv) {
+  if (conv.length <= TRIM_AT) return;
+  let cut = conv.length - TRIM_KEEP;
+  while (cut > 1 && !(conv[cut].role === 'user' && !conv[cut].content.some(c => c.type === 'tool_result'))) cut--;
+  if (cut <= 2) return;
+  const old = conv.slice(0, cut);
+  const text = old.map(m => m.content.map(c => c.type === 'text' ? `${m.role}: ${trunc(c.text, 1500)}` : c.type === 'tool_use' ? `${m.role} used ${c.name}(${trunc(JSON.stringify(c.input), 300)})` : `result of ${c.name}: ${trunc(c.content, 600)}`).join('\n')).join('\n');
+  const cheap = { ...b, model: customOf(b.provider) ? b.model : (CHEAP_MODEL[b.provider] || b.model) };
+  try {
+    const res = await callModel(cheap, `You make short summaries of agent work. ${STE}`, [{ role: 'user', content: [{ type: 'text', text: `Summarize this earlier work of agent "${b.name}" in max 12 short lines. Keep: the task, decisions, facts, file names, results, and open items. Drop the rest.\n\n${trunc(text, 60000)}` }] }], [], rt(p).ctrl?.signal);
+    addUsage(p, b, res.usage);
+    const sum = res.message.content.filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+    if (!sum) return;
+    const kept = conv.slice(cut).map(m => { const x = { ...m }; delete x.raw; return x; });   // drop provider thinking blocks: the history changed
+    conv.splice(0, conv.length, { role: 'user', content: [{ type: 'text', text: `[Summary of your earlier work]\n${sum}` }] }, { role: 'assistant', content: [{ type: 'text', text: 'Understood.' }] }, ...kept);
+    logTo(p, b, { dir: 'note', kind: 'note', text: `History trimmed: ${old.length} messages became a summary.` });
+  } catch (e) { if (e.name === 'AbortError') throw e; logTo(p, b, { dir: 'note', kind: 'error', text: 'History trim failed: ' + e.message }); }
 }
 function toolNow(c) {
   const a = c.input || {};
@@ -1221,7 +1272,7 @@ async function updateMemory(p, why, auto) {
     const doneItems = memItems(done), lastN = Math.max(0, ...doneItems.map(i => i.n));
     let events = fresh.map(e => `#${e.n} ${e.from} → ${e.to} [${e.kind}]: ${trunc(e.text, 500)}`).join('\n');
     if (events.length > 40000) events = '…\n' + events.slice(-40000);
-    const sys = 'You update the memory files of a software project. Write in short, simple English. Return only JSON.';
+    const sys = `You update the memory files of a software project. ${STE} Keep each item to one short line. Return only JSON.`;
     const prompt = `Reason for this update: ${why || 'manual update'}\n\nCurrent summary.md:\n${summary || '(empty)'}\n\nCurrent todo.md (open items):\n${todo || '(empty)'}\n\nLast item number in done.md: ${lastN}. Last 5 items:\n${doneItems.slice(-5).map(i => i.line).join('\n') || '(none)'}\n\nNew events since the last update (only these changed):\n${events || '(none)'}\n\nReturn JSON with this shape:\n{"done":[{"text":"what we did","why":"the reason"}],"todo":["open item", "..."],"summary":"..."}\n- done: only NEW completed work from the events. Short items.\n- todo: the full new list of open items.\n- summary: approximately 200 words. Tell what is in each file of .composer/ (summary.md, skills.md, done.md, todo.md, agents/), the current state, and where we stopped.`;
     const lim = limitProblem(root); if (lim) { toast(lim, 'err'); return; }
     const res = await callModel(root, sys, [{ role: 'user', content: [{ type: 'text', text: prompt }] }], [], r.ctrl?.signal);
