@@ -1,0 +1,1925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI Composer</title>
+<style>
+:root{
+  --bg:#f6f7f9;--card:#fff;--ink:#1d2330;--mute:#6b7383;--line:#dfe3ea;--soft:#eef1f5;
+  --accent:#4f6bed;--task:#3b82f6;--report:#f59e0b;--ok:#16a34a;--warn:#eab308;--bad:#dc2626;--grey:#9aa3b2;
+  --shadow:0 1px 2px rgba(20,30,50,.06),0 4px 14px rgba(20,30,50,.06);
+  font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light;
+}
+[data-theme=dark]{
+  --bg:#12151b;--card:#1b2029;--ink:#e6e9ef;--mute:#8b93a3;--line:#2c3340;--soft:#232a35;
+  --accent:#7b8cff;--shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3);color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.ghost{border-color:transparent;background:transparent}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 8px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+textarea{resize:vertical;width:100%}
+label{display:block;color:var(--mute);font-size:12px;margin:10px 0 3px}
+#app{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);overflow:hidden;height:100vh;height:100dvh}
+/* tabs */
+#tabs{display:flex;min-height:38px;align-items:center;gap:4px;padding:0 8px;border-bottom:1px solid var(--line);background:var(--soft);overflow:hidden}
+#tablist{display:flex;gap:4px;overflow-x:auto;min-width:0}
+.tab{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:8px 8px 0 0;cursor:pointer;white-space:nowrap;color:var(--mute);border:1px solid transparent;border-bottom:none;margin-top:6px}
+.tab.on{background:var(--bg);color:var(--ink);border-color:var(--line)}
+.tab .x{border:none;background:none;padding:0 4px;color:var(--mute)}
+.tab input{width:120px;padding:1px 4px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--grey);flex:none}
+.dot.running{background:var(--task);animation:dotp 1.2s infinite}
+.dot.waiting{background:var(--warn)}.dot.done{background:var(--ok)}.dot.error{background:var(--bad)}
+@keyframes dotp{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--task) 25%,transparent)}}
+.sp{flex:1}
+/* top bar */
+#topbar{display:flex;align-items:center;gap:6px;padding:7px 10px;flex-wrap:wrap;border-bottom:1px solid var(--line);background:var(--card)}
+#task{flex:1;min-width:120px}
+#runStatus{color:var(--mute);font-size:12px;min-width:70px}
+.sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+/* main */
+main{display:flex;min-height:0;position:relative}
+#stage{position:relative;flex:1;min-width:0;display:flex}
+#projPanel{width:240px;flex:none;display:none;border-right:1px solid var(--line);background:var(--card);overflow:auto;padding:10px}
+main.withproj #projPanel{display:block}
+#projPanel .prow{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer}
+#projPanel .prow:hover{background:var(--soft)}
+#projPanel .prow.on{background:var(--soft);font-weight:600}
+#projPanel .prow .pn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#projPanel .prow button{border:none;background:none;padding:0 4px;color:var(--mute);visibility:hidden}
+#projPanel .prow:hover button,#projPanel .prow.on button{visibility:visible}
+#canvasWrap{flex:1;overflow:auto;position:relative;min-height:0;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px}
+#sizer{position:relative}
+#canvas{position:absolute;left:0;top:0;transform-origin:0 0}
+.zoombar{position:absolute;left:10px;bottom:10px;display:flex;gap:4px;z-index:3}
+.zoombar button{width:34px;height:34px;padding:0;box-shadow:var(--shadow)}
+.zoombar .zl{min-width:46px;width:auto;font-size:11px}
+#links{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+#links path{fill:none;stroke:var(--grey);stroke-width:1.6;transition:stroke .3s,stroke-width .3s}
+#links path.custom{stroke-dasharray:6 5}
+#links path.hot{stroke-width:3}
+#links path.hot.task{stroke:var(--task)}#links path.hot.report{stroke:var(--report)}#links path.hot.done{stroke:var(--ok)}
+#links marker path{fill:var(--grey);stroke:none}
+#links .tmp{stroke:var(--accent);stroke-dasharray:4 4}
+.block{position:absolute;width:184px;height:100px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:8px 10px;cursor:grab;user-select:none;touch-action:none}
+.block.sel{outline:2px solid var(--accent);outline-offset:1px}
+.block.working{animation:pulse 1.6s ease-in-out infinite}
+.block.stopped{border-color:var(--bad)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 50%,transparent)}50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--accent) 0%,transparent)}}
+.bhead{display:flex;align-items:center;gap:6px}
+.bname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.role{font-size:10px;padding:1px 6px;border-radius:99px;background:var(--soft);color:var(--mute);white-space:nowrap}
+.bmodel{color:var(--mute);font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.busage{display:flex;align-items:center;gap:7px;margin-top:4px}
+.ring{width:30px;height:30px;flex:none;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:4}
+.ring .bg{stroke:var(--soft)}.ring .fg{stroke-linecap:round;transition:stroke-dashoffset .4s}
+.ut{font-size:11px;font-variant-numeric:tabular-nums}
+.pl{font-size:10px;line-height:1.3;color:var(--mute);font-variant-numeric:tabular-nums;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.cd{font-size:10px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.port{position:absolute;right:-7px;top:50%;width:13px;height:13px;border-radius:50%;background:var(--card);border:2px solid var(--accent);cursor:crosshair;transform:translateY(-50%)}
+.badge{position:absolute;top:-8px;right:14px;background:var(--task);color:#fff;border-radius:99px;font-size:10px;padding:0 6px}
+/* panel */
+#panel{width:360px;flex:none;border-left:1px solid var(--line);background:var(--card);overflow:auto;padding:0 14px 12px;display:none}
+.stabs{position:sticky;top:0;background:var(--card);display:flex;gap:4px;align-items:center;padding:10px 0 8px;z-index:2;border-bottom:1px solid var(--line);margin-bottom:8px}
+.stabs button.t{border:none;background:none;padding:5px 9px;border-radius:8px;color:var(--mute);max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stabs button.t.on{background:var(--soft);color:var(--ink);font-weight:600}
+.cnt{display:inline-block;min-width:18px;padding:0 5px;border-radius:99px;background:var(--warn);color:#111;font-size:11px;font-weight:700;text-align:center;margin-left:4px}
+.act{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden}
+.act .ah{display:flex;gap:8px;align-items:center;padding:8px 10px;cursor:pointer;background:var(--soft)}
+.act .ah .w{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.act .ab{padding:10px}
+.act .q{white-space:pre-wrap;margin-bottom:8px}
+.opt{display:block;width:100%;text-align:left;margin:4px 0;padding:8px 10px}
+.opt.rec{border-color:var(--accent)}
+.opt .tag{font-size:10px;color:var(--accent);margin-left:6px}
+.team{font-size:12px;margin:6px 0}.team div{padding:2px 0}
+#tip{position:fixed;z-index:30;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:6px 9px;border-radius:8px;max-width:280px;display:none;box-shadow:var(--shadow)}
+.led{width:9px;height:9px;border-radius:50%;flex:none;background:var(--grey)}
+.led.run{background:var(--ok);animation:ledp 1s infinite}
+.led.wait{background:var(--warn)}.led.queue{background:var(--task)}.led.err{background:var(--bad)}.led.done{background:var(--ok)}
+@keyframes ledp{50%{opacity:.35}}
+.alert{position:absolute;top:-10px;left:-10px;width:24px;height:24px;border-radius:50%;background:var(--warn);color:#111;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid var(--card);cursor:pointer;animation:alertp 1.4s infinite;z-index:2}
+@keyframes alertp{50%{transform:scale(1.15)}}
+#blocks.arranging .block{transition:left .3s ease,top .3s ease}
+#actBtn.on{background:var(--warn);border-color:var(--warn);color:#111;font-weight:700}
+#task{resize:none;height:34px;line-height:1.35;padding:7px 8px;transition:height .15s}
+#task:focus{height:120px}
+main.withpanel #panel{display:block}
+#panel h3{margin:16px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.row{display:flex;gap:6px;align-items:center}
+.row>*{flex:1;min-width:0}
+#panel input:not([type=checkbox]),#panel select{width:100%}
+.dlg .row input:not([type=checkbox]),.dlg .act select{width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;background:var(--soft);font-size:12px}
+.chip button{border:none;background:none;padding:0;color:var(--mute)}
+.log{font-size:12px;border:1px solid var(--line);border-radius:8px;max-height:340px;overflow:auto}
+.log div{padding:6px 8px;border-bottom:1px solid var(--line);white-space:pre-wrap;word-break:break-word}
+.log div:last-child{border-bottom:none}
+.log .meta{color:var(--mute);font-size:11px;display:block}
+.log .k-task .meta{color:var(--task)}.log .k-report .meta{color:var(--report)}.log .k-done .meta{color:var(--ok)}.log .k-error .meta{color:var(--bad)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:12px}
+.kv span:nth-child(odd){color:var(--mute)}
+.hint{color:var(--mute);font-size:12px}
+/* approval */
+#approval{display:none;border-top:1px solid var(--line);background:var(--card);padding:8px 12px;gap:10px;align-items:flex-start}
+#approval.on{display:flex}
+#approval .who{font-weight:600;white-space:nowrap;padding-top:6px}
+#approval textarea{flex:1;height:70px;min-height:40px}
+#approval .acts{display:flex;flex-direction:column;gap:4px}
+#approval .acts button{width:38px}
+/* modal */
+#modal{position:fixed;inset:0;background:rgba(10,15,25,.4);display:none;align-items:center;justify-content:center;z-index:10}
+#modal.on{display:flex}
+.dlg{background:var(--card);border-radius:14px;box-shadow:var(--shadow);width:min(760px,94vw);max-height:88vh;overflow:auto;padding:16px 20px}
+.dlg h2{margin:0 0 6px;font-size:16px;display:flex;align-items:center}
+.dlg h2 .sp{flex:1}
+.dlg h4{margin:18px 0 4px}
+.grid3{display:grid;grid-template-columns:110px 1fr 1fr 1fr 1fr;gap:6px;align-items:center}
+.grid3 .h{color:var(--mute);font-size:11px}
+.grid3 .usage{grid-column:2 / -1}
+.list{border:1px solid var(--line);border-radius:10px}
+.list>div{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.list>div:last-child{border-bottom:none}
+.list>div.on{background:var(--soft)}
+.skills{display:grid;grid-template-columns:220px 1fr;gap:14px;min-height:360px}
+.skills .list>div{cursor:pointer;flex-direction:column;align-items:flex-start;gap:0}
+/* toasts */
+#toasts{position:fixed;right:14px;top:96px;display:flex;flex-direction:column;gap:6px;z-index:20}
+.toast{cursor:pointer;background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:10px;box-shadow:var(--shadow);max-width:380px}
+.toast.err{background:var(--bad);color:#fff}
+.toast.warn{background:var(--warn);color:#111}
+
+.only-m{display:none}
+@media (pointer:coarse){
+  .port{width:22px;height:22px;right:-11px}
+  button{min-height:34px}
+}
+/* phone portrait and small tablets */
+@media (max-width:760px){
+  #topbar{gap:5px;padding:6px 8px}
+  #task{flex:1 1 100%;order:-1;font-size:16px}
+  #runStatus{display:none}
+  #topbar button{padding:4px 0;min-width:30px;flex:1 1 30px}
+  #mode{width:auto;flex:none;padding:5px 2px}
+  .sep{display:none}
+  .hide-m{display:none}
+  .only-m{display:inline-block}
+  input,select,textarea{font-size:16px}
+  #projPanel{position:fixed;left:0;top:0;bottom:0;width:min(300px,85vw);z-index:7;box-shadow:6px 0 24px rgba(0,0,0,.2)}
+  #panel{width:auto;position:fixed;left:0;right:0;bottom:0;height:62dvh;z-index:6;border-left:none;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.18);padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  #approval{flex-wrap:wrap;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  #approval>div:first-child{flex:1 1 100%;display:flex;gap:8px;align-items:baseline}
+  #approval .who{padding-top:0}
+  #approval .acts{flex-direction:row;flex:1 1 100%;justify-content:flex-end}
+  #approval .acts button{width:auto;flex:1}
+  .dlg{width:100vw;max-height:100dvh;height:100dvh;border-radius:0;padding:12px 14px calc(16px + env(safe-area-inset-bottom))}
+  .grid3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .grid3>*{min-width:0;width:100%}
+  .grid3 .h{display:none}
+  .grid3 .pname{grid-column:span 2;font-weight:600;margin-top:8px}
+  .grid3 .usage{grid-column:1 / -1}
+  .skills{grid-template-columns:1fr}
+  .list>div{flex-wrap:wrap}
+  #toasts{left:10px;right:10px;top:auto;bottom:calc(10px + env(safe-area-inset-bottom));z-index:40}
+  .toast{max-width:none}
+}
+/* phone landscape: little height */
+@media (max-height:500px) and (orientation:landscape){
+  #tabs{min-height:32px}
+  #topbar{padding:4px 8px;flex-wrap:nowrap}
+  #task{order:0;flex:1 1 auto}
+  #runStatus{display:none}
+  .sep{display:none}
+  .hide-m{display:none}
+  .only-m{display:inline-block}
+  #projPanel{position:fixed;left:0;top:0;bottom:0;width:min(280px,45vw);z-index:7;box-shadow:6px 0 24px rgba(0,0,0,.2)}
+  #task:focus{height:60px}
+  #panel{position:fixed;right:0;top:0;bottom:0;left:auto;height:auto;width:min(380px,55vw);z-index:6;border-radius:0;box-shadow:-6px 0 24px rgba(0,0,0,.18);padding-right:calc(14px + env(safe-area-inset-right))}
+  #approval textarea{height:44px}
+  #approval .acts{flex-direction:row}
+  .dlg{max-height:100dvh;height:100dvh;width:100vw;border-radius:0}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="tabs">
+    <button class="ghost" id="projToggle" title="Projects">☰</button>
+    <div id="tablist"></div>
+    <button class="ghost" id="newTab" title="New project">+</button>
+    <span class="sp"></span>
+  </header>
+  <div id="topbar">
+    <textarea id="task" rows="1" placeholder="Main task for the Organizer… (Ctrl+Enter to run)"></textarea>
+    <select id="mode" title="Control mode">
+      <option value="full">Full control</option>
+      <option value="auto">Auto</option>
+    </select>
+    <button id="runBtn" title="Run / Resume">▶</button>
+    <button id="pauseBtn" title="Pause">⏸</button>
+    <button id="stopBtn" title="Stop">⏹</button>
+    <span id="runStatus"></span>
+    <span class="sep"></span>
+    <button id="actBtn" title="Questions and approvals">!<span id="actN"></span></button>
+    <button id="arrangeBtn" title="Arrange the blocks"><span class="hide-m">Arrange</span><span class="only-m">⊞</span></button>
+    <button id="addBlockBtn" title="Add a child block to the selected block">+<span class="hide-m"> Block</span></button>
+    <button id="memBtn" title="Update the memory in .composer/"><span class="hide-m">Update memory</span><span class="only-m">🧠</span></button>
+    <button id="skillsBtn" title="Skills"><span class="hide-m">Skills</span><span class="only-m">★</span></button>
+    <button id="settingsBtn" title="Settings">⚙</button>
+  </div>
+  <main id="main">
+    <aside id="projPanel"></aside>
+    <div id="stage">
+      <div id="canvasWrap"><div id="sizer"><div id="canvas"><svg id="links"></svg><div id="blocks"></div></div></div></div>
+      <div class="zoombar"><button id="zoomOut" title="Zoom out">−</button><button id="zoomFit" class="zl" title="Fit to screen">100%</button><button id="zoomIn" title="Zoom in">+</button></div>
+    </div>
+    <aside id="panel"></aside>
+  </main>
+</div>
+<div id="tip"></div>
+<div id="modal"></div>
+<div id="toasts"></div>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+<script>
+'use strict';
+/* ================= Constants ================= */
+const PROVIDERS = {
+  anthropic: { label: 'Anthropic', models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'] },
+  openai:    { label: 'OpenAI',    models: ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'] },
+  gemini:    { label: 'Gemini',    models: ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'] },
+};
+// USD per 1M tokens: [input, output]. Unknown models cost 0.
+const PRICES = {
+  'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5], 'claude-fable-5-2': [8, 40],
+  'gpt-6.2-astra': [8, 40], 'gpt-6.2-sol': [2, 10], 'gpt-6.1-terra': [1, 5], 'gpt-6-luna': [0.1, 0.5],
+  'gemini-4-argon': [4, 20], 'gemini-3.8-flash': [0.75, 3.75], 'gemini-3.5-flash-lite': [0.3, 2.5], 'gemini-3.1-pro-preview': [2, 12],
+};
+// Presets for OpenAI-compatible providers. You can change all fields in Settings.
+const CUSTOM_PRESETS = {
+  DeepSeek: { baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'] },
+  Qwen: { baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', models: ['qwen-plus', 'qwen-max', 'qwen-turbo'] },
+  OpenRouter: { baseUrl: 'https://openrouter.ai/api/v1', models: ['deepseek/deepseek-chat', 'qwen/qwen-plus'] },
+  Ollama: { baseUrl: 'http://localhost:11434/v1', models: ['qwen3', 'deepseek-r1'] },
+  Other: { baseUrl: '', models: [] },
+};
+const BUILTIN = new Set(['anthropic', 'openai', 'gemini']);
+const PERIODS = { '5h': 5 * 3600e3, '1d': 864e5, '7d': 7 * 864e5, '1M': 'month' };
+const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+const BW = 184, BH = 100, GRID = 22;
+const MAX_STEPS = 12;
+const STE = 'Write all messages, reports, and notes in ASD-STE100 Simplified Technical English: short sentences, simple words, one instruction in each sentence, no filler.';
+const CHEAP_MODEL = { anthropic: 'claude-haiku-5-5', openai: 'gpt-6-luna', gemini: 'gemini-3.5-flash-lite' };
+const TRIM_AT = 30, TRIM_KEEP = 10;      // conversation messages: trim above TRIM_AT, keep the last ~TRIM_KEEP
+const REPORT_MAX = 900;                  // characters in one report to a parent (about 5 lines)           // model calls in one block activation
+const MSG_TOOLS = new Set(['send_task', 'send_report', 'done', 'ask_user']);
+const WORKER_MODEL = { anthropic: 'claude-sonnet-5-5', openai: 'gpt-6.2-sol', gemini: 'gemini-3.8-flash' };
+const PROMPTS = {
+  Organizer: 'Get the main task from the user. Divide it into small parts. Send each part to the correct worker with send_task. Collect the reports. Keep the memory up to date (record_done, add_todo, complete_todo) at important points. When all parts are complete, call done with a short summary.',
+  Researcher: 'Find and read information (files in the project folder and the data that you get). Write short, clear notes. Send them to your parent.',
+  Builder: 'Write code and files in the project folder. Test JavaScript or Python with run_js or run_python when it helps. Report what you made.',
+  Reviewer: 'Examine the work of the team (read the files). Find errors and risks. Report a short list of problems and fixes.',
+  Worker: 'Do the task that you get. Report the result to your parent.',
+};
+const DEFAULT_SKILLS = [
+  { id: 'sk1', name: 'Clear reports', desc: 'Write short, structured reports.', body: 'Start with the result. Use short bullet points. Give file names and line numbers when you refer to code. Say what is not complete.' },
+  { id: 'sk2', name: 'Code style', desc: 'Write small, readable code.', body: 'Use small functions with clear names. Add no unnecessary dependencies. Test the code before you report.' },
+  { id: 'sk3', name: 'Review checklist', desc: 'Examine work for errors and risks.', body: 'Check: correct result, edge cases, error handling, security, and clarity. Give each problem a severity (high/medium/low) and a fix.' },
+];
+
+/* ================= Utils ================= */
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k in el && k !== 'list') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+  return el;
+}
+function fmtTok(n) { n = n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n)); }
+function fmtUsd(n) { n = n || 0; return '$' + (n < 1 ? n.toFixed(3) : n.toFixed(2)); }
+function fmtAmount(v, unit) { return unit === 'usd' ? fmtUsd(v) : fmtTok(v) + ' tok'; }
+function fmtDur(ms) { if (ms < 0) ms = 0; const s = Math.floor(ms / 1000), d = Math.floor(s / 86400); const hh = String(Math.floor(s % 86400 / 3600)).padStart(2, '0'), mm = String(Math.floor(s % 3600 / 60)).padStart(2, '0'), ss = String(s % 60).padStart(2, '0'); return (d ? d + 'd ' : '') + `${hh}:${mm}:${ss}`; }
+function fmtTime(t) { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+function trunc(s, n) { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + `… [${s.length - n} more chars]` : s; }
+function toast(msg, kind) { const t = h('div', { class: 'toast ' + (kind || ''), title: 'Click to close', onclick: () => t.remove() }, msg); $('#toasts').append(t); setTimeout(() => t.remove(), kind === 'err' ? 7000 : 3500); }
+function download(name, text) { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'agent'; }
+function parseJsonLoose(text) {
+  const m = String(text).match(/```(?:json)?\s*([\s\S]*?)```/); const s = m ? m[1] : text;
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  return JSON.parse(a >= 0 ? s.slice(a, b + 1) : s);
+}
+
+/* ================= Storage ================= */
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('aic.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('aic.' + k, JSON.stringify(v)); return true; } catch (e) { toast('Save failed: browser storage is full. Export the project and delete old logs.', 'err'); return false; } },
+  del(k) { localStorage.removeItem('aic.' + k); },
+};
+const idb = (() => {
+  let dbp;
+  const db = () => dbp ||= new Promise((res, rej) => { const r = indexedDB.open('aic', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const op = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('h', mode); const r = fn(t.objectStore('h')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
+  return { get: k => op('readonly', s => s.get(k)), set: (k, v) => op('readwrite', s => s.put(v, k)), del: k => op('readwrite', s => s.delete(k)) };
+})();
+
+const DEFAULT_SETTINGS = {
+  keys: { anthropic: '', openai: '', gemini: '' },
+  plans: { anthropic: { value: 0, unit: 'tok', period: '5h', start: '' }, openai: { value: 0, unit: 'usd', period: '1M', start: '' }, gemini: { value: 0, unit: 'usd', period: '1M', start: '' } },
+  usage: {},
+  helper: { url: 'http://localhost:7777', token: '' },
+  customs: [],   // [{id, name, baseUrl, key, models: [], price: [in, out]}]
+  theme: 'system',
+};
+let settings = Object.assign(structuredClone(DEFAULT_SETTINGS), LS.get('settings', {}));
+for (const k of Object.keys(DEFAULT_SETTINGS.plans)) settings.plans[k] = Object.assign({}, DEFAULT_SETTINGS.plans[k], settings.plans[k]);
+settings.customs ||= [];
+// Put the custom providers into PROVIDERS, so that all menus and limits use them.
+function syncCustomProviders() {
+  for (const k of Object.keys(PROVIDERS)) if (!BUILTIN.has(k)) delete PROVIDERS[k];
+  for (const c of settings.customs) {
+    PROVIDERS[c.id] = { label: c.name || 'Custom', models: c.models || [], custom: true };
+    settings.plans[c.id] = Object.assign({ value: 0, unit: 'usd', period: '1M', start: '' }, settings.plans[c.id]);
+  }
+}
+syncCustomProviders();
+const customOf = prov => settings.customs.find(c => c.id === prov);
+const providerReady = prov => !!(customOf(prov) ? customOf(prov).baseUrl : settings.keys[prov]);
+let skills = LS.get('skills', DEFAULT_SKILLS);
+let index = LS.get('projects', []);      // [{id, name, updated}]
+let openTabs = LS.get('tabs', []);       // [id]
+let activeId = LS.get('active', null);
+const projects = new Map();              // id -> project (loaded)
+const handles = new Map();               // id -> FileSystemDirectoryHandle
+const RT = new Map();                    // id -> runtime state (not saved)
+const selection = new Map();             // id -> selected block id
+const saveSettings = () => LS.set('settings', settings);
+const saveSkills = () => LS.set('skills', skills);
+const saveTabs = () => { LS.set('tabs', openTabs); LS.set('active', activeId); };
+const saveIndex = () => LS.set('projects', index);
+
+/* ================= Project model ================= */
+function mkBlock(name, role, x, y, parent, model, prompt) {
+  return { id: uid(), name, role, provider: providerOf(model), model, prompt: prompt || PROMPTS[role] || PROMPTS.Worker, skills: [], limit: { value: 500000, unit: 'tok' }, x, y, parent: parent || null, usage: { in: 0, out: 0, tok: 0, usd: 0 }, log: [], now: '' };
+}
+function providerOf(model) { const ks = Object.keys(PROVIDERS); for (const k of [...ks.filter(x => typeof providerReady !== 'function' || providerReady(x)), ...ks]) if (PROVIDERS[k].models.includes(model)) return k; return model.startsWith('gpt') || /^o\d/.test(model) ? 'openai' : model.startsWith('gemini') ? 'gemini' : 'anthropic'; }
+function freshRun() { return { status: 'idle', error: '', inbox: {}, outbox: [], conv: {}, nudges: 0, rr: 0, started: 0, memDue: false, questions: [], notes: {}, context: '', proposal: null, goal: '', kicked: false }; }
+function fixRun(p) { p.run = Object.assign(freshRun(), p.run || {}); for (const b of p.blocks) { b.now ||= ''; b.limit ||= { value: 500000, unit: 'tok' }; clampLimit(b); } return p; }
+function newProject(name) {
+  const p = { id: uid(), name, v: 1, mode: 'full', task: '', blocks: [], links: [], folder: '', skillsAssigned: false, memPtr: 0, seq: 0, log: [], run: freshRun() };
+  const org = mkBlock('Organizer', 'Organizer', 396, 44, null, 'claude-opus-5-5');
+  clampLimit(org); p.blocks.push(org);
+  return p;
+}
+const blockById = (p, id) => p.blocks.find(b => b.id === id);
+const blockByName = (p, n) => p.blocks.find(b => b.name.toLowerCase() === String(n || '').trim().toLowerCase());
+const childrenOf = (p, b) => p.blocks.filter(x => x.parent === b.id);
+const linkedOf = (p, b) => p.links.filter(l => l.a === b.id || l.b === b.id).map(l => blockById(p, l.a === b.id ? l.b : l.a)).filter(Boolean);
+const rootOf = p => p.blocks.find(b => !b.parent && b.role === 'Organizer') || p.blocks.find(b => !b.parent);
+function descendants(p, b) { const out = []; const walk = x => childrenOf(p, x).forEach(c => { out.push(c); walk(c); }); walk(b); return out; }
+function uniqueName(p, base, selfId) { let n = base.trim() || 'Block', i = 2; while (p.blocks.some(b => b.id !== selfId && b.name.toLowerCase() === n.toLowerCase())) n = `${base.trim()} ${i++}`; return n; }
+
+function loadProject(id) {
+  if (projects.has(id)) return projects.get(id);
+  const p = LS.get('p.' + id, null); if (!p) return null;
+  const st = p.run?.status;
+  if (st === 'running' || st === 'waiting') { p.run.status = 'paused'; }   // reload stops runs; continue with Resume
+  fixRun(p); projects.set(id, p);
+  if (p.vfs) makeVfs(id).then(hd => handles.set(id, hd)).catch(() => {});
+  else idb.get(id).then(hd => { if (hd) handles.set(id, hd); }).catch(() => {});
+  return p;
+}
+const saveTimers = new Map();
+function saveProject(p, now) {
+  clearTimeout(saveTimers.get(p.id));
+  const doit = () => {
+    LS.set('p.' + p.id, p);
+    const e = index.find(x => x.id === p.id);
+    if (e) { e.name = p.name; e.updated = Date.now(); } else index.push({ id: p.id, name: p.name, updated: Date.now() });
+    saveIndex();
+  };
+  if (now) doit(); else saveTimers.set(p.id, setTimeout(doit, 400));
+}
+const cur = () => projects.get(activeId);
+function rt(p) { let r = RT.get(p.id); if (!r) { r = { loop: false, ctrl: null, working: null, waiters: [], shell: null, helper: false, py: null }; RT.set(p.id, r); } return r; }
+
+/* ================= Usage & limits ================= */
+function priceOf(model, prov) { const c = customOf(prov); if (c) return c.price || [0, 0]; if (PRICES[model]) return PRICES[model]; const k = Object.keys(PRICES).find(k => model.startsWith(k)); return k ? PRICES[k] : [0, 0]; }
+function periodBounds(plan) {
+  if (!plan || !plan.start) return null;
+  const start = Date.parse(plan.start); if (isNaN(start)) return null;
+  const now = Date.now(), len = PERIODS[plan.period];
+  if (!len) return null;
+  if (len === 'month') {
+    let s = new Date(start), n = 0;
+    const at = k => { const d = new Date(start); d.setMonth(d.getMonth() + k); return d.getTime(); };
+    if (now < start) return { s: at(-1), e: start };
+    while (at(n + 1) <= now) n++;
+    return { s: at(n), e: at(n + 1) };
+  }
+  const k = Math.floor((now - start) / len);
+  return { s: start + k * len, e: start + (k + 1) * len };
+}
+function provUsage(prov) {
+  const pb = periodBounds(settings.plans[prov]); const s = pb ? pb.s : 0;
+  let u = settings.usage[prov];
+  if (u && u.start === 0 && s !== 0) u.start = s;          // first plan setup: keep what was used so far
+  if (!u || u.start !== s) u = settings.usage[prov] = { start: s, tok: 0, usd: 0 };
+  return u;
+}
+function addUsage(p, b, u) {
+  const pr = priceOf(b.model, b.provider), usd = (u.in * pr[0] + u.out * pr[1]) / 1e6;
+  b.usage.in += u.in; b.usage.out += u.out; b.usage.tok += u.in + u.out; b.usage.usd += usd;
+  const pu = provUsage(b.provider); pu.tok += u.in + u.out; pu.usd += usd; saveSettings();
+  touch(p, b);
+}
+// A block limit can never be above the plan limit of its provider (same unit).
+function clampLimit(b) {
+  const pl = settings.plans[b.provider];
+  if (!pl || !(pl.value > 0) || pl.unit !== b.limit.unit) return false;
+  if (b.limit.value > 0 && b.limit.value <= pl.value) return false;
+  b.limit.value = pl.value; return true;
+}
+function blockUsed(b) { return b.limit.unit === 'usd' ? b.usage.usd : b.usage.tok; }
+function limitProblem(b) {
+  if (b.limit.value > 0 && blockUsed(b) >= b.limit.value) return `${b.name} reached its limit (${fmtAmount(b.limit.value, b.limit.unit)}).`;
+  const plan = settings.plans[b.provider];
+  if (plan && plan.value > 0) { const u = provUsage(b.provider); if ((plan.unit === 'usd' ? u.usd : u.tok) >= plan.value) return `${PROVIDERS[b.provider].label} plan limit reached. It resets at the next period.`; }
+  return '';
+}
+
+/* ================= Providers ================= */
+// Neutral conversation format:
+//  {role:'user'|'assistant', content:[{type:'text',text}|{type:'tool_use',id,name,input}|{type:'tool_result',id,name,content,is_error}], raw?}
+function mergeConv(conv) {
+  const out = [];
+  for (const m of conv) {
+    const last = out[out.length - 1];
+    if (last && last.role === m.role && m.role === 'user') last.content = [...last.content, ...m.content];
+    else out.push({ ...m, content: [...m.content] });
+  }
+  return out;
+}
+function repairConv(conv) {
+  // Every tool_use must have a tool_result in the next message.
+  const last = conv[conv.length - 1];
+  if (last && last.role === 'assistant') {
+    const uses = last.content.filter(c => c.type === 'tool_use');
+    if (uses.length) conv.push({ role: 'user', content: uses.map(u => ({ type: 'tool_result', id: u.id, name: u.name, content: 'Interrupted. The tool did not run.', is_error: true })) });
+  }
+}
+async function httpJson(url, opts, signal) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { ...opts, signal });
+    if (res.ok) return res.json();
+    let msg = res.statusText; try { const j = await res.json(); msg = j.error?.message || j.error?.status || JSON.stringify(j).slice(0, 300); } catch { }
+    if ((res.status === 429 || res.status >= 500) && attempt < 2) { await sleep(1500 * (attempt + 1) ** 2); continue; }
+    throw new Error(`API error ${res.status}: ${msg}`);
+  }
+}
+async function callModel(b, system, conv, tools, signal) {
+  const c = customOf(b.provider);
+  if (c) {
+    if (!c.baseUrl) throw new Error(`No base URL for ${c.name}. Add it in Settings.`);
+    return callOpenAI(c.key, b.model, system, mergeConv(conv), tools, signal, c.baseUrl);
+  }
+  const key = settings.keys[b.provider];
+  if (!key) throw new Error(`No API key for ${PROVIDERS[b.provider]?.label || b.provider}. Add it in Settings.`);
+  const fn = { anthropic: callAnthropic, openai: callOpenAI, gemini: callGemini }[b.provider];
+  if (!fn) throw new Error('Unknown provider: ' + b.provider);
+  return fn(key, b.model, system, mergeConv(conv), tools, signal);
+}
+async function callAnthropic(key, model, system, conv, tools, signal) {
+  const messages = conv.map(m => ({
+    role: m.role,
+    content: m.role === 'assistant' && m.raw?.p === 'anthropic' ? m.raw.content : m.content.map(c =>
+      c.type === 'text' ? { type: 'text', text: c.text || ' ' } :
+      c.type === 'tool_use' ? { type: 'tool_use', id: c.id, name: c.name, input: c.input || {} } :
+      { type: 'tool_result', tool_use_id: c.id, content: c.content || '(empty)', ...(c.is_error ? { is_error: true } : {}) }),
+  }));
+  const body = { model, max_tokens: 16000, system, messages };
+  if (tools.length) body.tools = tools.map(t => ({ name: t.name, description: t.description, input_schema: t.schema }));
+  const j = await httpJson('https://api.anthropic.com/v1/messages', {
+    method: 'POST', body: JSON.stringify(body),
+    headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+  }, signal);
+  const content = [];
+  for (const c of j.content || []) {
+    if (c.type === 'text' && c.text) content.push({ type: 'text', text: c.text });
+    if (c.type === 'tool_use') content.push({ type: 'tool_use', id: c.id, name: c.name, input: c.input || {} });
+  }
+  if (j.stop_reason === 'refusal') content.push({ type: 'text', text: '(The model declined this request.)' });
+  const u = j.usage || {};
+  return { message: { role: 'assistant', content, raw: { p: 'anthropic', content: j.content } }, usage: { in: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), out: u.output_tokens || 0 } };
+}
+async function callOpenAI(key, model, system, conv, tools, signal, baseUrl) {
+  const messages = [{ role: 'system', content: system }];
+  for (const m of conv) {
+    if (m.role === 'user') {
+      for (const c of m.content) if (c.type === 'tool_result') messages.push({ role: 'tool', tool_call_id: c.id, content: c.content || '(empty)' });
+      const text = m.content.filter(c => c.type === 'text').map(c => c.text).join('\n\n');
+      if (text) messages.push({ role: 'user', content: text });
+    } else {
+      const text = m.content.filter(c => c.type === 'text').map(c => c.text).join('\n\n');
+      const uses = m.content.filter(c => c.type === 'tool_use');
+      const msg = { role: 'assistant', content: text || null };
+      if (baseUrl && m.raw?.reasoning) msg.reasoning_content = m.raw.reasoning;   // some providers (DeepSeek) need it back
+      if (uses.length) msg.tool_calls = uses.map(u => ({ id: u.id, type: 'function', function: { name: u.name, arguments: JSON.stringify(u.input || {}) } }));
+      messages.push(msg);
+    }
+  }
+  const body = { model, messages, ...(baseUrl ? { max_tokens: 8000 } : { max_completion_tokens: 16000 }) };
+  if (tools.length) body.tools = tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
+  const url = (baseUrl ? baseUrl.replace(/\/+$/, '') : 'https://api.openai.com/v1') + '/chat/completions';
+  let j;
+  try {
+    j = await httpJson(url, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...(key ? { authorization: 'Bearer ' + key } : {}) } }, signal);
+  } catch (e) {
+    if (baseUrl && e instanceof TypeError) throw new Error(`Cannot reach ${url}. The provider may block calls from a browser (CORS), or the address is wrong. Try OpenRouter, or a local proxy.`);
+    throw e;
+  }
+  const m = j.choices?.[0]?.message || {}, content = [];
+  if (m.content) content.push({ type: 'text', text: m.content });
+  if (m.refusal) content.push({ type: 'text', text: '(The model declined: ' + m.refusal + ')' });
+  for (const tc of m.tool_calls || []) { let input = {}; try { input = JSON.parse(tc.function.arguments || '{}'); } catch { input = { _raw: tc.function.arguments }; } content.push({ type: 'tool_use', id: tc.id, name: tc.function.name, input }); }
+  return { message: { role: 'assistant', content, ...(m.reasoning_content ? { raw: { p: 'openai', reasoning: m.reasoning_content } } : {}) }, usage: { in: j.usage?.prompt_tokens || 0, out: j.usage?.completion_tokens || 0 } };
+}
+async function callGemini(key, model, system, conv, tools, signal) {
+  const contents = conv.map(m => ({
+    role: m.role === 'user' ? 'user' : 'model',
+    parts: m.role === 'assistant' && m.raw?.p === 'gemini' ? m.raw.parts : m.content.map(c =>
+      c.type === 'text' ? { text: c.text || ' ' } :
+      c.type === 'tool_use' ? { functionCall: { name: c.name, args: c.input || {} } } :
+      { functionResponse: { name: c.name, response: { result: c.content || '(empty)' } } }),
+  }));
+  const body = { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: 16000 } };
+  if (tools.length) body.tools = [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, parameters: t.schema })) }];
+  const j = await httpJson(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+    method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' },
+  }, signal);
+  const parts = j.candidates?.[0]?.content?.parts || [], content = [];
+  for (const pt of parts) {
+    if (pt.text && !pt.thought) content.push({ type: 'text', text: pt.text });
+    if (pt.functionCall) content.push({ type: 'tool_use', id: 'g' + uid(), name: pt.functionCall.name, input: pt.functionCall.args || {} });
+  }
+  const u = j.usageMetadata || {};
+  return { message: { role: 'assistant', content, raw: { p: 'gemini', parts } }, usage: { in: u.promptTokenCount || 0, out: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) } };
+}
+
+async function fetchCustomModels(c) {
+  const j = await httpJson(c.baseUrl.replace(/\/+$/, '') + '/models', { headers: c.key ? { authorization: 'Bearer ' + c.key } : {} });
+  return (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean).sort();
+}
+
+/* ================= Folder (File System Access API) ================= */
+async function ensurePerm(p, ask) {
+  const hd = handles.get(p.id); if (!hd) return null;
+  try {
+    let st = await hd.queryPermission({ mode: 'readwrite' });
+    if (st !== 'granted' && ask) st = await hd.requestPermission({ mode: 'readwrite' });
+    return st === 'granted' ? hd : null;
+  } catch { return null; }
+}
+async function pickFolder(p) {
+  if (!window.showDirectoryPicker) return toast('This browser cannot open a folder. Use "Browser storage" instead.', 'err');
+  try {
+    const hd = await window.showDirectoryPicker({ mode: 'readwrite' });
+    handles.set(p.id, hd); await idb.set(p.id, hd); p.folder = hd.name; p.vfs = false; touch(p);
+    toast('Project folder: ' + hd.name);
+    writeSkillsIndex(p);
+  } catch (e) { if (e.name !== 'AbortError') toast(e.message, 'err'); }
+}
+
+/* ----- Browser storage folder (for phones and browsers without the File System Access API) ----- */
+// Files live in IndexedDB (key 'vfs:<project id>') and act like a folder handle.
+async function makeVfs(pid) {
+  const files = (await idb.get('vfs:' + pid)) || {};      // path -> text; 'dir/' -> null
+  let t = null; const save = () => { clearTimeout(t); t = setTimeout(() => idb.set('vfs:' + pid, files).catch(e => toast('Save failed: ' + e.message, 'err')), 200); };
+  const nf = () => new DOMException('Not found', 'NotFoundError');
+  const fileH = path => ({
+    kind: 'file', name: path.split('/').pop(),
+    async getFile() { return { text: async () => files[path] ?? '', size: (files[path] ?? '').length }; },
+    async createWritable() { let buf = ''; return { write: async x => { buf += x; }, close: async () => { files[path] = buf; save(); } }; },
+  });
+  const dirH = pre => ({
+    kind: 'directory', name: pre ? pre.slice(0, -1).split('/').pop() : 'Browser storage', vfs: true, files,
+    async queryPermission() { return 'granted'; }, async requestPermission() { return 'granted'; },
+    async getDirectoryHandle(n, o) { const k = pre + n + '/'; if (!(k in files) && !Object.keys(files).some(x => x.startsWith(k))) { if (!o?.create) throw nf(); files[k] = null; save(); } return dirH(k); },
+    async getFileHandle(n, o) { const k = pre + n; if (!(k in files) || files[k] === null) { if (!o?.create) throw nf(); files[k] = ''; save(); } return fileH(k); },
+    async *entries() {
+      const seen = new Set();
+      for (const k of Object.keys(files).sort()) {
+        if (!k.startsWith(pre) || k === pre) continue;
+        const rest = k.slice(pre.length), i = rest.indexOf('/');
+        const name = i < 0 ? rest : rest.slice(0, i); if (!name || seen.has(name)) continue; seen.add(name);
+        yield [name, i < 0 ? fileH(k) : dirH(pre + name + '/')];
+      }
+    },
+  });
+  return dirH('');
+}
+async function useBrowserStorage(p) {
+  const hd = await makeVfs(p.id); handles.set(p.id, hd); p.folder = '(browser storage)'; p.vfs = true; touch(p);
+  toast('Files are kept in this browser. Use "Download ZIP" to get them.'); writeSkillsIndex(p);
+}
+// Store-only ZIP writer (no compression).
+function makeZip(files) {
+  const enc = new TextEncoder(), crcT = [];
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; }
+  const crc = b => { let c = 0xFFFFFFFF; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const parts = [], central = []; let off = 0;
+  for (const [path, text] of Object.entries(files)) {
+    if (text === null) continue;
+    const name = enc.encode(path), data = enc.encode(text), c = crc(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint32(14, c, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true);
+    parts.push(lh, name, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint32(16, c, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+    central.push(ch, name); off += 30 + name.length + data.length;
+  }
+  const size = central.reduce((a, x) => a + x.byteLength, 0), n = central.length / 2;
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, n, true); end.setUint16(10, n, true); end.setUint32(12, size, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+function splitPath(path) {
+  const parts = String(path || '').replace(/\\/g, '/').split('/').filter(x => x && x !== '.');
+  if (parts.some(x => x === '..') || /^[a-z]:/i.test(parts[0] || '')) throw new Error('Path must stay in the project folder.');
+  return parts;
+}
+async function dirOf(root, parts, create) { let d = root; for (const x of parts) d = await d.getDirectoryHandle(x, { create }); return d; }
+async function fsRead(root, path) { const parts = splitPath(path); if (!parts.length) throw new Error('No file name.'); const d = await dirOf(root, parts.slice(0, -1), false); const f = await (await d.getFileHandle(parts.at(-1))).getFile(); return f.text(); }
+async function fsWrite(root, path, text) { const parts = splitPath(path); if (!parts.length) throw new Error('No file name.'); const d = await dirOf(root, parts.slice(0, -1), true); const w = await (await d.getFileHandle(parts.at(-1), { create: true })).createWritable(); await w.write(text); await w.close(); }
+async function fsList(root, path) {
+  const out = []; const start = await dirOf(root, splitPath(path), false);
+  const walk = async (d, pre, depth) => {
+    for await (const [name, hd] of d.entries()) {
+      if (out.length >= 400) return;
+      if (name === '.git' || name === 'node_modules') continue;
+      if (hd.kind === 'directory') { out.push(pre + name + '/'); if (depth < 4) await walk(hd, pre + name + '/', depth + 1); }
+      else out.push(pre + name);
+    }
+  };
+  await walk(start, '', 0); return out.sort().join('\n') || '(empty)';
+}
+async function readComposer(p, file) { const root = await ensurePerm(p, false); if (!root) return ''; try { return await fsRead(root, '.composer/' + file); } catch { return ''; } }
+async function writeComposer(p, file, text) { const root = await ensurePerm(p, false); if (!root) return false; try { await fsWrite(root, '.composer/' + file, text); return true; } catch (e) { toast('Write failed: ' + e.message, 'err'); return false; } }
+function writeSkillsIndex(p) { if (handles.has(p.id)) writeComposer(p, 'skills.md', '# Skills\n\n' + skills.map(s => `- **${s.name}**: ${s.desc}`).join('\n') + '\n'); }
+function writeAgentSkills(p) {
+  if (!handles.has(p.id)) return;
+  for (const b of p.blocks) {
+    const list = b.skills.map(id => skills.find(s => s.id === id)).filter(Boolean);
+    writeComposer(p, `agents/${slug(b.name)}.md`, `# ${b.name} (${b.role})\n\n` + (list.length ? list.map(s => `## ${s.name}\n${s.desc}\n\n${s.body}\n`).join('\n') : 'No skills.\n'));
+  }
+}
+
+/* ================= Sandboxes ================= */
+function runJs(code, ms = 10000) {
+  const src = '(' + function () {
+    self.onmessage = async e => {
+      const out = []; const log = (...a) => out.push(a.map(x => typeof x === 'string' ? x : (() => { try { return JSON.stringify(x); } catch { return String(x); } })()).join(' '));
+      self.console = { log, info: log, warn: log, error: log, debug: log };
+      try { const r = await (0, eval)('(async()=>{\n' + e.data + '\n})()'); postMessage({ ok: true, out: out.join('\n'), result: r === undefined ? '' : (() => { try { return JSON.stringify(r); } catch { return String(r); } })() }); }
+      catch (err) { postMessage({ ok: false, out: out.join('\n'), error: String(err && err.stack || err) }); }
+    };
+  }.toString() + ')()';
+  return new Promise(res => {
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const w = new Worker(url); setTimeout(() => URL.revokeObjectURL(url), ms + 1000);
+    const t = setTimeout(() => { w.terminate(); res({ err: true, text: `Timeout after ${ms / 1000} s. The worker was stopped.` }); }, ms);
+    w.onmessage = e => { clearTimeout(t); w.terminate(); const d = e.data; res({ err: !d.ok, text: [d.out, d.ok ? (d.result ? 'Return value: ' + d.result : '') : 'Error: ' + d.error].filter(Boolean).join('\n') || '(no output)' }); };
+    w.onerror = e => { clearTimeout(t); w.terminate(); res({ err: true, text: 'Error: ' + e.message }); };
+    w.postMessage(code);
+  });
+}
+let pyWorker = null, pyReady = false;
+function runPython(code) {
+  if (!pyWorker) {
+    const src = '(' + function (URLBASE) {
+      importScripts(URLBASE + 'pyodide.js'); let py = null;
+      self.onmessage = async e => {
+        let out = [];
+        try {
+          if (!py) py = await loadPyodide({ indexURL: URLBASE });
+          py.setStdout({ batched: s => out.push(s) }); py.setStderr({ batched: s => out.push(s) });
+          await py.loadPackagesFromImports(e.data);
+          const r = await py.runPythonAsync(e.data);
+          postMessage({ ok: true, out: out.join('\n'), result: r == null ? '' : String(r) });
+        } catch (err) { postMessage({ ok: false, out: out.join('\n'), error: String(err) }); }
+      };
+    }.toString() + ')(' + JSON.stringify(PYODIDE_URL) + ')';
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    pyWorker = new Worker(url); pyReady = false;
+  }
+  const w = pyWorker, ms = pyReady ? 60000 : 180000;
+  return new Promise(res => {
+    const t = setTimeout(() => { w.terminate(); pyWorker = null; res({ err: true, text: `Timeout after ${ms / 1000} s. Python was stopped.` }); }, ms);
+    w.onmessage = e => { clearTimeout(t); pyReady = true; const d = e.data; res({ err: !d.ok, text: [d.out, d.ok ? (d.result ? 'Result: ' + d.result : '') : d.error].filter(Boolean).join('\n') || '(no output)' }); };
+    w.onerror = e => { clearTimeout(t); w.terminate(); pyWorker = null; res({ err: true, text: 'Python failed to load: ' + (e.message || 'network error') }); };
+    w.postMessage(code);
+  });
+}
+async function pingHelper() {
+  const url = settings.helper.url; if (!url) return false;
+  try { const c = new AbortController(); setTimeout(() => c.abort(), 1500); await fetch(url, { method: 'GET', signal: c.signal }); return true; } catch { return false; }
+}
+async function runShell(cmd, cwd) {
+  const j = await httpJson(settings.helper.url.replace(/\/$/, '') + '/run', {
+    method: 'POST', body: JSON.stringify({ cmd, cwd: cwd || '' }),
+    headers: { 'content-type': 'application/json', ...(settings.helper.token ? { authorization: 'Bearer ' + settings.helper.token } : {}) },
+  });
+  return { err: j.code !== 0, text: `exit code ${j.code}\n${trunc(j.stdout || '', 20000)}${j.stderr ? '\nstderr:\n' + trunc(j.stderr, 8000) : ''}` };
+}
+
+/* ================= Tools for agents ================= */
+const S = (props, req) => ({ type: 'object', properties: props, required: req || Object.keys(props) });
+function toolsFor(p, b) {
+  const t = [], r = rt(p), root = rootOf(p), isRoot = root && root.id === b.id, hasFolder = handles.has(p.id);
+  const parent = blockById(p, b.parent), kids = childrenOf(p, b), links = linkedOf(p, b);
+  const down = [...kids, ...links].map(x => x.name), up = [...(parent ? [parent] : []), ...links].map(x => x.name);
+  const fileSpec = { type: 'array', description: 'Context pack: the files that the receiver must read first. The app adds their text to the task.', items: S({ path: { type: 'string' }, from: { type: 'integer', description: 'First line (optional)' }, to: { type: 'integer', description: 'Last line (optional)' } }, ['path']) };
+  if (down.length) t.push({ name: 'send_task', description: 'Send a task to a child block or a linked block. Add the necessary files in "files" (with line ranges when useful), so that the receiver does not search.', schema: S({ to: { type: 'string', enum: [...new Set(down)], description: 'Block name' }, text: { type: 'string', description: 'The task' }, ...(hasFolder ? { files: fileSpec } : {}) }, ['to', 'text']) });
+  if (up.length) t.push({ name: 'send_report', description: 'Send a short report (max 5 lines): what you did, the changed files, open items. Your full output stays in your log.', schema: S({ to: { type: 'string', enum: [...new Set(up)], description: 'Block name' }, text: { type: 'string', description: 'The report, max 5 short lines' } }) });
+  if (isRoot) t.push({ name: 'done', description: 'Stop the run. Use only when the main task is complete.', schema: S({ summary: { type: 'string', description: 'Short final summary for the user' } }) });
+  t.push({ name: 'ask_user', description: 'Ask the user a question when you cannot continue without a decision. Give at least one suggested answer. Put the best one first.', schema: S({ question: { type: 'string' }, options: { type: 'array', items: { type: 'string' }, description: 'Suggested answers, best first (at least 1)' } }) });
+  const below = isRoot ? descendants(p, b) : [];
+  if (isRoot && below.length && skills.length && !p.skillsAssigned) t.push({ name: 'assign_skills', description: 'Assign skills to the blocks below you. Do this one time, at the start.', schema: S({ assignments: { type: 'array', items: S({ agent: { type: 'string', enum: below.map(x => x.name) }, skills: { type: 'array', items: { type: 'string', enum: skills.map(x => x.name) } } }) } }) });
+  if (isRoot && below.length) t.push({ name: 'share_context', description: 'Give short background that all agents must know (goals, rules, file layout). It replaces the earlier context. Every agent sees it.', schema: S({ text: { type: 'string' } }) });
+  if (hasFolder) {
+    t.push({ name: 'read_file', description: 'Read a text file in the project folder. Give a line range to read only a part.', schema: S({ path: { type: 'string', description: 'Relative path' }, from: { type: 'integer', description: 'First line (optional)' }, to: { type: 'integer', description: 'Last line (optional)' } }, ['path']) });
+    t.push({ name: 'write_file', description: 'Write (create or replace) a text file in the project folder.', schema: S({ path: { type: 'string', description: 'Relative path' }, content: { type: 'string' } }) });
+    t.push({ name: 'list_files', description: 'List files in the project folder (recursive).', schema: S({ path: { type: 'string', description: 'Relative folder path. Empty for the root.' } }, []) });
+  }
+  t.push({ name: 'run_js', description: 'Run JavaScript in a sandbox (Web Worker, no DOM, 10 s limit). Use console.log or return a value.', schema: S({ code: { type: 'string' } }) });
+  t.push({ name: 'run_python', description: 'Run Python with Pyodide (loads on first use). No access to the project folder. print() output is returned.', schema: S({ code: { type: 'string' } }) });
+  if (r.helper) t.push({ name: 'run_shell', description: 'Run a shell command on the user computer through the local helper.', schema: S({ cmd: { type: 'string' }, cwd: { type: 'string', description: 'Working folder (optional)' } }, ['cmd']) });
+  if (isRoot && hasFolder) {
+    t.push({ name: 'read_memory', description: 'Read items from a memory file in .composer/. For done.md and todo.md, give a range of item numbers.', schema: S({ file: { type: 'string', enum: ['summary.md', 'done.md', 'todo.md', 'skills.md'] }, from: { type: 'integer' }, to: { type: 'integer' } }, ['file']) });
+    t.push({ name: 'add_todo', description: 'Add an open item to .composer/todo.md.', schema: S({ text: { type: 'string' } }) });
+    t.push({ name: 'complete_todo', description: 'Mark a todo item as complete (by number).', schema: S({ n: { type: 'integer' } }) });
+    t.push({ name: 'record_done', description: 'Add an item to .composer/done.md: what the team did and why. Use it when a report completes an important part.', schema: S({ text: { type: 'string' }, why: { type: 'string' } }) });
+  }
+  return t;
+}
+function systemFor(p, b) {
+  const root = rootOf(p), isRoot = root && root.id === b.id;
+  const parent = blockById(p, b.parent), kids = childrenOf(p, b), links = linkedOf(p, b);
+  const sk = b.skills.map(id => skills.find(s => s.id === id)).filter(Boolean);
+  const L = [
+    `You are "${b.name}" (role: ${b.role}) in a team of AI agents. The app "AI Composer" connects the team.`,
+    '', 'Your task:', b.prompt, '', 'Team:',
+    parent ? `- Parent: ${parent.name}. Send reports to it with send_report.` : '- You have no parent. You get the main task from the user.',
+    kids.length ? `- Children: ${kids.map(k => `${k.name} (${k.role})`).join(', ')}. Send tasks to them with send_task.` : '- Children: none.',
+    links.length ? `- Linked blocks (you can send tasks and reports to them): ${links.map(k => k.name).join(', ')}.` : '',
+    '', 'Rules:',
+    '- You can speak only to the blocks above, and only with the tools.',
+    '- Keep messages short and clear. Include the facts that the receiver needs.',
+    '- When you send tasks, stop your turn. The reports come back to you later as new messages.',
+    parent ? '- When your part is complete, send one report to your parent with send_report. Then stop.' : '',
+    isRoot ? '- When the main task is complete, call done with a short final summary.' : '',
+    handles.has(p.id) ? '- Files: use read_file, write_file and list_files. Paths are relative to the project folder.' : '- No project folder is selected, so you have no file tools.',
+    isRoot && handles.has(p.id) ? '- Memory: the memory summary is in your first message. Use read_memory to read only the parts that you need. When a report completes an important part, use record_done. Keep todo.md correct with add_todo and complete_todo.' : '',
+    '- If you need a decision from the user, use ask_user with suggested answers. Then continue with other work or stop your turn.',
+    kids.length || links.length ? '- With each task, give the files that the receiver must read in "files" (a context pack), with line ranges when useful.' : '',
+    '- Reports to your parent: max 5 short lines: what you did, the changed files, open items.',
+    `- ${STE}`,
+  ];
+  if (!isRoot && p.run.context) L.push('', 'Team context (from the Organizer):', p.run.context);
+  if (sk.length) L.push('', 'Your skills:', ...sk.map(s => `## ${s.name}\n${s.body}`));
+  return L.filter(x => x !== '').join('\n').replace(/\nTeam:/, '\n\nTeam:').replace(/\nRules:/, '\n\nRules:');
+}
+function memItems(text) { const items = []; for (const line of String(text).split('\n')) { const m = line.match(/^(\d+)\.\s+(.*)$/); if (m) items.push({ n: +m[1], line }); } return items; }
+async function runTool(p, b, call) {
+  const a = call.input || {}, r = rt(p);
+  try {
+    switch (call.name) {
+      case 'send_task': case 'send_report': {
+        const kind = call.name === 'send_task' ? 'task' : 'report';
+        const to = blockByName(p, a.to);
+        const allowed = kind === 'task' ? [...childrenOf(p, b), ...linkedOf(p, b)] : [...(b.parent ? [blockById(p, b.parent)] : []), ...linkedOf(p, b)];
+        if (!to || !allowed.some(x => x.id === to.id)) return { err: true, text: `Not permitted. You can send a ${kind} only to: ${allowed.map(x => x.name).join(', ') || 'nobody'}.` };
+        if (!a.text) return { err: true, text: 'The text is empty.' };
+        if (kind === 'report' && String(a.text).length > REPORT_MAX) return { err: true, text: `The report is too long (${String(a.text).length} characters). Send max 5 short lines (max ${REPORT_MAX} characters): what you did, the changed files, open items.` };
+        const files = kind === 'task' && Array.isArray(a.files) ? a.files.filter(f => f && f.path).slice(0, 12).map(f => ({ path: String(f.path), from: f.from, to: f.to })) : undefined;
+        queueMsg(p, { id: uid(), from: b.id, to: to.id, kind, text: String(a.text), files });
+        return { text: p.mode === 'full' ? `Queued for the user's approval, then it goes to ${to.name}.` : `Sent to ${to.name}.` };
+      }
+      case 'done': {
+        if (rootOf(p)?.id !== b.id) return { err: true, text: 'Only the Organizer can call done.' };
+        queueMsg(p, { id: uid(), from: b.id, to: 'user', kind: 'done', text: String(a.summary || 'Done.') });
+        return { text: 'The run will stop.' };
+      }
+      case 'ask_user': {
+        const opts = (Array.isArray(a.options) ? a.options : []).map(String).filter(Boolean);
+        if (!opts.length) return { err: true, text: 'Give at least one suggested answer in options.' };
+        if (p.mode === 'auto') {
+          logTo(p, b, { dir: 'note', kind: 'note', text: `Question: ${a.question}\nAuto mode chose: ${opts[0]}` });
+          projLog(p, { from: b.name, to: 'You', kind: 'note', text: `Question (auto answer "${opts[0]}"): ${trunc(a.question, 300)}` });
+          return { text: `Auto mode: use the first suggestion: "${opts[0]}".` };
+        }
+        const q = { id: uid(), from: b.id, q: String(a.question || ''), options: opts, t: Date.now() };
+        p.run.questions.push(q); setNow(p, b, 'Waits for your answer: ' + firstSentence(q.q));
+        logTo(p, b, { dir: 'out', kind: 'question', peer: 'You', text: q.q + '\n' + opts.map((o, i) => `${i + 1}. ${o}`).join('\n') });
+        notifyAction(p, `${b.name} has a question.`);
+        return { text: 'The question is with the user. The answer comes later as a new message.' };
+      }
+      case 'assign_skills': {
+        const below = descendants(p, b); let n = 0;
+        for (const x of a.assignments || []) {
+          const tb = blockByName(p, x.agent); if (!tb || !below.includes(tb)) continue;
+          tb.skills = (x.skills || []).map(nm => skills.find(s => s.name.toLowerCase() === String(nm).toLowerCase())?.id).filter(Boolean); n++;
+          logTo(p, tb, { dir: 'in', kind: 'note', peer: b.name, text: 'Skills: ' + (tb.skills.map(id => skills.find(s => s.id === id).name).join(', ') || 'none') });
+        }
+        p.skillsAssigned = true; writeSkillsIndex(p); writeAgentSkills(p); touch(p);
+        return { text: `Skills assigned to ${n} blocks.` };
+      }
+      case 'share_context': {
+        p.run.context = trunc(String(a.text || ''), 4000);
+        projLog(p, { from: b.name, to: 'Team', kind: 'note', text: 'Context: ' + trunc(p.run.context, 500) });
+        return { text: 'All agents now see this context.' };
+      }
+      case 'record_done': {
+        const t = await readComposer(p, 'done.md'); const n = Math.max(0, ...memItems(t).map(i => i.n)) + 1;
+        await writeComposer(p, 'done.md', (t ? t.replace(/\n*$/, '\n') : '# Done\n\n') + `${n}. ${String(a.text || '').trim()} Why: ${String(a.why || '').trim()}\n`);
+        return { text: `Recorded done item ${n}.` };
+      }
+      case 'read_file': { const root = await needFolder(p); return { text: trunc(sliceLines(await fsRead(root, a.path), a.from, a.to), 60000) }; }
+      case 'write_file': { const root = await needFolder(p); await fsWrite(root, a.path, String(a.content ?? '')); return { text: `Wrote ${a.path} (${String(a.content ?? '').length} chars).` }; }
+      case 'list_files': { const root = await needFolder(p); return { text: await fsList(root, a.path || '') }; }
+      case 'run_js': return runJs(String(a.code || ''));
+      case 'run_python': logTo(p, b, { dir: 'note', kind: 'tool', text: 'Python: loading Pyodide if necessary…' }); return runPython(String(a.code || ''));
+      case 'run_shell': {
+        if (!r.helper) return { err: true, text: 'The local helper is not available.' };
+        let cmd = String(a.cmd || '');
+        if (p.mode === 'full') {
+          const res = await askShell(p, b, cmd, a.cwd);
+          if (!res.ok) return { err: true, text: 'The user rejected this command.' };
+          cmd = res.cmd;
+        }
+        return runShell(cmd, a.cwd);
+      }
+      case 'read_memory': {
+        const text = await readComposer(p, a.file);
+        if (!text) return { text: `(${a.file} is empty or does not exist)` };
+        if ((a.file === 'done.md' || a.file === 'todo.md') && (a.from || a.to)) {
+          const from = a.from || 1, to = a.to || Infinity;
+          return { text: memItems(text).filter(i => i.n >= from && i.n <= to).map(i => i.line).join('\n') || '(no items in this range)' };
+        }
+        return { text: trunc(text, 12000) };
+      }
+      case 'add_todo': {
+        const t = await readComposer(p, 'todo.md'); const n = Math.max(0, ...memItems(t).map(i => i.n)) + 1;
+        await writeComposer(p, 'todo.md', (t ? t.replace(/\n*$/, '\n') : '# Todo\n\n') + `${n}. ${a.text}\n`);
+        return { text: `Added todo item ${n}.` };
+      }
+      case 'complete_todo': {
+        const t = await readComposer(p, 'todo.md');
+        const lines = t.split('\n'); const i = lines.findIndex(l => l.startsWith(a.n + '. '));
+        if (i < 0) return { err: true, text: `Todo item ${a.n} not found.` };
+        const item = lines[i].replace(/^\d+\.\s+/, '');
+        lines.splice(i, 1); await writeComposer(p, 'todo.md', lines.join('\n'));
+        p.run.memDue = `Todo item complete: ${item}`;
+        return { text: `Item ${a.n} is complete. The memory will be updated.` };
+      }
+      default: return { err: true, text: 'Unknown tool: ' + call.name };
+    }
+  } catch (e) { return { err: true, text: 'Error: ' + e.message }; }
+}
+async function needFolder(p) { const root = await ensurePerm(p, false); if (!root) throw new Error('No access to the project folder. Select it in Settings, then click Resume.'); return root; }
+function askShell(p, b, cmd, cwd) {
+  return new Promise(res => {
+    const r = rt(p); r.shell = { from: b.id, cmd, cwd, resolve: v => { r.shell = null; if (p.run.status === 'waiting') setStatus(p, 'running'); touch(p); res(v); } };
+    setStatus(p, 'waiting'); notifyAction(p, `${b.name} wants to run a shell command.`);
+  });
+}
+
+/* ================= Messages ================= */
+function firstSentence(t) { const s = String(t || '').replace(/\s+/g, ' ').trim(); const m = s.match(/^.{1,140}?[.!?](\s|$)/); return m ? m[0].trim() : trunc(s, 120); }
+function setNow(p, b, text) { b.now = text; if (p.id === activeId) updateTip(b); }
+function notifyAction(p, msg, quiet) { touch(p); if (typeof onNewAction === 'function') onNewAction(p, msg, quiet); }
+function logTo(p, b, e) {
+  e.t = Date.now(); b.log.push(e); if (b.log.length > 300) b.log.splice(0, b.log.length - 300);
+  if (p.id === activeId && selection.get(p.id) === b.id) renderPanelLog();
+}
+function projLog(p, e) {
+  p.seq = (p.seq || 0) + 1; p.log.push({ n: p.seq, t: Date.now(), ...e });
+  if (p.log.length > 1000) p.log.splice(0, p.log.length - 1000);
+}
+const nameOf = (p, id) => id === 'user' ? 'You' : id === 'app' ? 'App' : (blockById(p, id)?.name || '?');
+function queueMsg(p, msg) {
+  const from = blockById(p, msg.from);
+  if (from) setNow(p, from, msg.kind === 'done' ? 'Finished the main task.' : msg.kind === 'task' ? `Sent a task to ${nameOf(p, msg.to)}. Waits for the report.` : `Sent a report to ${nameOf(p, msg.to)}.`);
+  if (from) logTo(p, from, { dir: 'out', kind: msg.kind, peer: nameOf(p, msg.to), text: msg.text });
+  msg.t = Date.now();
+  if (p.mode === 'full') { p.run.outbox.push(msg); notifyAction(p, `${nameOf(p, msg.from)} wants to send a ${msg.kind}.`, true); } else dispatch(p, msg);
+}
+function answerQuestion(p, qid, text) {
+  const i = p.run.questions.findIndex(q => q.id === qid); if (i < 0) return;
+  const q = p.run.questions.splice(i, 1)[0]; const b = blockById(p, q.from);
+  projLog(p, { from: 'You', to: nameOf(p, q.from), kind: 'answer', text: `Q: ${trunc(q.q, 300)}\nA: ${text}` });
+  if (b) dispatch(p, { id: uid(), from: 'user', to: b.id, kind: 'answer', text: `Your question: ${q.q}\nAnswer: ${text}` });
+  wake(p); touch(p);
+}
+// A one-time note from the user to one agent. A busy agent gets it at its next step.
+function sendNote(p, b, text) {
+  text = String(text || '').trim(); if (!text) return;
+  logTo(p, b, { dir: 'in', kind: 'note', peer: 'You', text });
+  projLog(p, { from: 'You', to: b.name, kind: 'note', text });
+  if (rt(p).working === b.id || p.run.inbox[b.id]?.length) (p.run.notes[b.id] ||= []).push(text);
+  else { (p.run.inbox[b.id] ||= []).push({ id: uid(), from: 'user', to: b.id, kind: 'note', text }); wake(p); if (['paused', 'idle', 'done'].includes(p.run.status) && p.run.started) { if (p.run.status !== 'paused') p.run.nudges = 2; resume(p); } }
+  touch(p);
+}
+function updateGoal(p) {
+  const root = rootOf(p), task = p.task.trim(); if (!root || !task) return;
+  p.run.goal = task;
+  dispatch(p, { id: uid(), from: 'user', to: root.id, kind: 'task', front: true, text: `The user changed the main task.\nNew main task:\n${task}\n\nTell your team only the changes that they need.` });
+  toast('The new goal goes to the Organizer.'); wake(p); touch(p);
+}
+function dispatch(p, msg) {
+  projLog(p, { from: nameOf(p, msg.from), to: nameOf(p, msg.to), kind: msg.kind, text: trunc(msg.text, 2000) });
+  if (msg.kind === 'done') { animateMsg(p, msg.from, null, 'done'); finishRun(p, msg.text); return; }
+  if (msg.from !== 'user' && msg.from !== 'app') animateMsg(p, msg.from, msg.to, msg.kind);
+  if (msg.front) (p.run.inbox[msg.to] ||= []).unshift(msg); else (p.run.inbox[msg.to] ||= []).push(msg);
+  const to = blockById(p, msg.to);
+  if (to && rt(p).working !== to.id) setNow(p, to, `Has a ${msg.kind} from ${nameOf(p, msg.from)}: ${firstSentence(msg.text)}`);
+  if (to) logTo(p, to, { dir: 'in', kind: msg.kind, peer: nameOf(p, msg.from), text: msg.text });
+  touch(p);
+}
+function sliceLines(text, from, to) {
+  if (!from && !to) return text;
+  const lines = text.split('\n'), a = Math.max(1, from || 1), z = Math.min(lines.length, to || lines.length);
+  return lines.slice(a - 1, z).map((l, i) => `${a + i}: ${l}`).join('\n');
+}
+// Context pack: add the text of the listed files to the task, so the agent does not search.
+async function packFiles(p, files) {
+  if (!files?.length) return '';
+  const root = await ensurePerm(p, false); if (!root) return '\n\nFiles to read first: ' + files.map(f => f.path).join(', ');
+  let out = '', left = 24000;
+  for (const f of files) {
+    let t; try { t = sliceLines(await fsRead(root, f.path), f.from, f.to); } catch { t = '(file not found)'; }
+    const head = `\n\n--- ${f.path}${f.from || f.to ? ` (lines ${f.from || 1}-${f.to || 'end'})` : ''} ---\n`;
+    if (left <= 0) { out += `${head}(not added: the context pack is full. Use read_file.)`; continue; }
+    t = t.length > left ? t.slice(0, left) + '\n… (cut. Use read_file for more.)' : t; left -= t.length; out += head + t;
+  }
+  return '\n\n[Context pack: read these first]' + out;
+}
+function fmtIncoming(p, m) {
+  if (m.from === 'user') return m.kind === 'task' ? `[Main task from the user]\n${m.text}` : m.kind === 'answer' ? `[Answer from the user]\n${m.text}` : `[Note from the user]\n${m.text}`;
+  if (m.from === 'app') return `[Note from the app]\n${m.text}`;
+  return `[${m.kind === 'task' ? 'Task' : 'Report'} from ${nameOf(p, m.from)}]\n${m.text}`;
+}
+function approve(p, edited, id) {
+  const r = rt(p);
+  if (r.shell && (!id || id === 'shell')) { r.shell.resolve({ ok: true, cmd: edited ?? r.shell.cmd }); return; }
+  const i = id ? p.run.outbox.findIndex(m => m.id === id) : 0; if (i < 0) return;
+  const msg = p.run.outbox.splice(i, 1)[0]; if (!msg) return;
+  if (edited != null && edited !== msg.text) { msg.text = edited; msg.edited = true; }
+  dispatch(p, msg); wake(p); touch(p);
+}
+function reject(p, id) {
+  const r = rt(p);
+  if (r.shell && (!id || id === 'shell')) { r.shell.resolve({ ok: false }); return; }
+  const i = id ? p.run.outbox.findIndex(m => m.id === id) : 0; if (i < 0) return;
+  const msg = p.run.outbox.splice(i, 1)[0]; if (!msg) return;
+  const from = blockById(p, msg.from);
+  projLog(p, { from: 'You', to: nameOf(p, msg.from), kind: 'note', text: 'Rejected: ' + trunc(msg.text, 300) });
+  if (from) (p.run.inbox[from.id] ||= []).push({ id: uid(), from: 'app', to: from.id, kind: 'note', text: msg.kind === 'done' ? 'The user rejected "done". The work is not complete. Continue.' : `The user rejected your ${msg.kind} to ${nameOf(p, msg.to)}:\n"${trunc(msg.text, 300)}"\nChange your approach.` });
+  if (from) logTo(p, from, { dir: 'note', kind: 'error', text: `Rejected by you: ${msg.kind} to ${nameOf(p, msg.to)}` });
+  wake(p); touch(p);
+}
+
+/* ================= Run loop ================= */
+function wake(p) { const r = rt(p); r.waiters.splice(0).forEach(f => f()); }
+const waitWake = p => new Promise(res => rt(p).waiters.push(res));
+function setStatus(p, st, err) { p.run.status = st; if (err != null) p.run.error = err; touch(p); }
+const isActive = p => p.run.status === 'running' || p.run.status === 'waiting';
+const hasWork = p => p.run.outbox.length > 0 || Object.values(p.run.inbox).some(q => q.length);
+
+async function startRun(p) {
+  const hd = handles.get(p.id);
+  const permP = hd ? ensurePerm(p, true) : null;     // ask now, in the click
+  if (isActive(p) && p.run.kicked && p.task.trim() && p.task.trim() !== p.run.goal) return updateGoal(p);
+  if (isActive(p)) return;
+  if (['paused', 'error'].includes(p.run.status) && (hasWork(p) || p.run.memDue || p.run.questions.length || p.run.proposal || !p.run.kicked && p.run.started)) { await permP; return resume(p); }
+  const task = p.task.trim(); if (!task) { toast('Type the main task first.'); $('#task').focus(); return; }
+  const root = rootOf(p); if (!root) return toast('The team has no Organizer.', 'err');
+  if (hd && !(await permP)) toast('No access to the project folder. The agents have no file tools in this run.', 'err');
+  p.run = freshRun(); p.run.started = Date.now(); p.run.goal = task;
+  for (const b of p.blocks) { b.usage = { in: 0, out: 0, tok: 0, usd: 0 }; b.now = ''; }
+  const r = rt(p); r.ctrl = new AbortController(); r.helper = await pingHelper();
+  setStatus(p, 'running', '');
+  projLog(p, { from: 'You', to: root.name, kind: 'task', text: task });
+  if (p.blocks.length === 1) {
+    try { await proposeTeam(p); } catch (e) { if (e.name !== 'AbortError') { setStatus(p, 'error', e.message); toast(`${p.name}: ${e.message}`, 'err'); } return; }
+    if (p.run.proposal) {
+      if (p.mode === 'auto') buildTeam(p);
+      else { setStatus(p, 'waiting'); notifyAction(p, 'The Organizer proposes a team.'); return; }
+    }
+  }
+  return kickoff(p);
+}
+// First message to the Organizer: one turn sets up files, skills, context, and tasks.
+async function kickoff(p) {
+  const root = rootOf(p), r = rt(p), below = descendants(p, root);
+  if (!r.ctrl || r.ctrl.signal.aborted) r.ctrl = new AbortController();
+  p.run.kicked = true; p.run.proposal = null; setStatus(p, 'running', '');
+  const summary = await readComposer(p, 'summary.md');
+  const steps = [];
+  if (handles.has(p.id)) steps.push('Write the starting files that the team needs (write_file), only if they help.');
+  if (below.length && skills.length && !p.skillsAssigned) steps.push(`Assign skills to the blocks below you (assign_skills). Skills: ${skills.map(s => `${s.name} (${s.desc})`).join('; ')}.`);
+  if (below.length) steps.push('Give the short background that all agents must know (share_context). Do not repeat it in the tasks.', 'Send a short task to each child that has work now (send_task).');
+  const kick = steps.length ? `\n\n[Start of the run] Do these steps in this turn. Use few tokens: short texts, no repeated information.\n${steps.map((x, i) => `${i + 1}. ${x}`).join('\n')}` : '';
+  dispatch(p, { id: uid(), from: 'user', to: root.id, kind: 'task', text: p.run.goal + (summary ? `\n\n[Memory summary from .composer/summary.md]\n${summary}` : '') + kick });
+  runLoop(p);
+}
+function resume(p) {
+  if (isActive(p)) return;
+  const r = rt(p); r.ctrl = new AbortController();
+  if (p.run.proposal) { setStatus(p, 'waiting', ''); return; }
+  if (!p.run.kicked) return kickoff(p);
+  setStatus(p, 'running', ''); runLoop(p);
+}
+async function proposeTeam(p, feedback) {
+  const root = rootOf(p), r = rt(p);
+  const lim = limitProblem(root); if (lim) throw new Error(lim);
+  const avail = Object.keys(PROVIDERS).filter(providerReady);
+  const models = [...new Set((avail.length ? avail : [root.provider]).flatMap(k => PROVIDERS[k].models))];
+  const tool = { name: 'propose_team', description: 'Propose the team of agents below you.', schema: S({
+    reason: { type: 'string', description: 'One or two sentences: why this team.' },
+    agents: { type: 'array', items: S({ name: { type: 'string' }, role: { type: 'string' }, parent: { type: 'string', description: `"${root.name}" or the name of another proposed agent` }, prompt: { type: 'string', description: 'The task of the agent, 1 to 3 short sentences' }, model: { type: 'string', enum: models } }, ['name', 'role', 'parent', 'prompt']) },
+    links: { type: 'array', description: 'Optional. Extra links between agents that must talk directly.', items: S({ a: { type: 'string' }, b: { type: 'string' } }) },
+  }, ['reason', 'agents']) };
+  const sys = `You are "${root.name}", the Organizer of a team of AI agents in AI Composer. You plan the team. You do not do the task now. ${STE}`;
+  const modelInfo = (avail.length ? avail : [root.provider]).map(k => `${PROVIDERS[k].label}: ${PROVIDERS[k].models.join(', ')}${customOf(k)?.price ? ` ($${customOf(k).price[0]}/$${customOf(k).price[1]} per 1M tokens)` : ''}`).join('\n');
+  const prompt = `Main task:\n${p.run.goal || p.task}\n\nPropose a small team of agents below you for this task (usually 2 to 6). Add layers only when they help. Keep the prompts short. Use cheaper models for simple work.\nAvailable models:\n${modelInfo}` +
+    (feedback ? `\n\nThe user wants changes to your last proposal:\n${feedback}\n\nLast proposal:\n${JSON.stringify(p.run.lastProposal)}` : '') + '\n\nCall propose_team one time.';
+  r.working = root.id; setNow(p, root, 'Plans a team for the task.'); touch(p, root);
+  try {
+    const res = await callModel(root, sys, [{ role: 'user', content: [{ type: 'text', text: prompt }] }], [tool], r.ctrl?.signal);
+    addUsage(p, root, res.usage);
+    let prop = res.message.content.find(c => c.type === 'tool_use' && c.name === 'propose_team')?.input;
+    if (!prop) { try { prop = parseJsonLoose(res.message.content.map(c => c.text || '').join('')); } catch { prop = null; } }
+    const agents = (prop?.agents || []).filter(a => a && a.name).slice(0, 20);
+    if (!agents.length) { toast('The Organizer proposed no team. It works alone.'); p.run.proposal = null; return; }
+    p.run.proposal = p.run.lastProposal = { reason: String(prop.reason || ''), agents, links: Array.isArray(prop.links) ? prop.links : [] };
+    setNow(p, root, 'Waits for you: team proposal.');
+  } finally { r.working = null; touch(p, root); }
+}
+function buildTeam(p) {
+  const prop = p.run.proposal, root = rootOf(p); if (!prop || !root) return;
+  const made = new Map([[root.name.toLowerCase(), root]]);
+  let pending = [...prop.agents];
+  for (let guard = 0; pending.length && guard < 12; guard++) {
+    pending = pending.filter(a => {
+      const par = made.get(String(a.parent || root.name).toLowerCase()) || (guard > 8 ? root : null);
+      if (!par) return true;
+      const okModel = a.model && Object.keys(PROVIDERS).some(k => providerReady(k) && PROVIDERS[k].models.includes(a.model));
+      const model = okModel ? a.model : (WORKER_MODEL[root.provider] || root.model);
+      const b = mkBlock(uniqueName(p, String(a.name)), String(a.role || 'Worker'), 0, 0, par.id, model, String(a.prompt || ''));
+      clampLimit(b); p.blocks.push(b); made.set(String(a.name).toLowerCase(), b);
+      return false;
+    });
+  }
+  for (const l of prop.links || []) {
+    const A = made.get(String(l.a || '').toLowerCase()), B = made.get(String(l.b || '').toLowerCase());
+    if (A && B && A !== B && A.parent !== B.id && B.parent !== A.id && !p.links.some(x => (x.a === A.id && x.b === B.id) || (x.a === B.id && x.b === A.id))) p.links.push({ a: A.id, b: B.id });
+  }
+  p.run.proposal = null; autoArrange(p);
+  projLog(p, { from: 'You', to: root.name, kind: 'note', text: `Team built: ${p.blocks.length - 1} agents.` });
+  if (typeof fitPending !== 'undefined') fitPending.add(p.id);
+  touch(p);
+}
+const snap = v => Math.max(0, Math.round(v / GRID) * GRID);
+// Tree layout on the grid. Child order follows drawn links, so fewer lines cross.
+function autoArrange(p) {
+  const COLW = 220, ROWH = 176, X0 = 44, Y0 = 44;
+  const root = rootOf(p);
+  const roots = p.blocks.filter(b => !b.parent || !blockById(p, b.parent)).sort((a, c) => (a === root ? -1 : c === root ? 1 : a.x - c.x));
+  const order = new Map(); let pos = {};
+  const kids = b => order.get(b.id) || childrenOf(p, b).sort((a, c) => a.x - c.x || a.name.localeCompare(c.name));
+  const layout = () => {
+    pos = {}; let slot = 0;
+    const walk = (b, d) => {
+      const ch = kids(b);
+      if (!ch.length) { pos[b.id] = { s: slot++, d }; return; }
+      ch.forEach(c => walk(c, d + 1));
+      const xs = ch.map(c => pos[c.id].s); pos[b.id] = { s: (Math.min(...xs) + Math.max(...xs)) / 2, d };
+    };
+    roots.forEach(r => walk(r, 0));
+  };
+  layout();
+  for (let pass = 0; pass < 3 && p.links.length; pass++) {
+    for (const b of p.blocks) {
+      const ch = kids(b); if (ch.length < 2) continue;
+      const score = c => {
+        const ids = new Set([c, ...descendants(p, c)].map(x => x.id)), ext = [];
+        for (const l of p.links) { const ia = ids.has(l.a), ib = ids.has(l.b); if (ia && !ib && pos[l.b]) ext.push(pos[l.b].s); else if (ib && !ia && pos[l.a]) ext.push(pos[l.a].s); }
+        return ext.length ? ext.reduce((x, y) => x + y, 0) / ext.length : pos[c.id].s;
+      };
+      order.set(b.id, [...ch].sort((a, c) => score(a) - score(c)));
+    }
+    layout();
+  }
+  for (const b of p.blocks) { const q = pos[b.id]; if (!q) continue; b.x = snap(X0 + q.s * COLW); b.y = snap(Y0 + q.d * ROWH); }
+}
+function pause(p) { if (!isActive(p)) return; setStatus(p, 'paused'); wake(p); }
+function stopRun(p) {
+  const r = rt(p); r.ctrl?.abort(); if (r.shell) r.shell.resolve({ ok: false });
+  p.run.status = 'idle'; p.run.inbox = {}; p.run.outbox = []; p.run.questions = []; p.run.proposal = null; p.run.notes = {}; p.run.error = ''; wake(p);
+  projLog(p, { from: 'You', to: 'Team', kind: 'note', text: 'Run stopped.' }); touch(p);
+}
+function finishRun(p, summary) {
+  setStatus(p, 'done'); p.run.inbox = {}; p.run.outbox = []; p.run.questions = [];
+  const root = rootOf(p); if (root) setNow(p, root, 'Finished the main task.');
+  toast(`${p.name}: done. ${trunc(summary, 160)}`);
+  p.run.memDue = 'The Organizer sent done.';
+  wake(p);
+}
+function nextBlock(p) {
+  const list = p.blocks.filter(b => p.run.inbox[b.id]?.length); if (!list.length) return null;
+  p.run.rr = (p.run.rr || 0) + 1; return list[p.run.rr % list.length];
+}
+async function runLoop(p) {
+  const r = rt(p); if (r.loop) return; r.loop = true;
+  try {
+    while (isActive(p)) {
+      if (p.run.memDue) { const why = p.run.memDue; p.run.memDue = false; await updateMemory(p, why, true); continue; }
+      if (p.mode === 'full' && p.run.outbox.length) { if (p.run.status !== 'waiting') setStatus(p, 'waiting'); await waitWake(p); continue; }
+      if (p.run.status === 'waiting') setStatus(p, 'running');
+      const b = nextBlock(p);
+      if (!b) {
+        if (p.run.questions.length || p.run.proposal || rt(p).shell) { if (p.run.status !== 'waiting') setStatus(p, 'waiting'); await waitWake(p); continue; }
+        const root = rootOf(p);
+        if (p.run.nudges < 2 && root) { p.run.nudges++; dispatch(p, { id: uid(), from: 'app', to: root.id, kind: 'note', text: 'No messages are waiting. Continue the work: send tasks, or call done if the main task is complete.' }); continue; }
+        setStatus(p, 'paused'); toast(`${p.name}: no more messages. The run is paused.`); break;
+      }
+      await activate(p, b);
+    }
+    if (p.run.status === 'done' && p.run.memDue) { const why = p.run.memDue; p.run.memDue = false; await updateMemory(p, why, true); }
+  } catch (e) {
+    if (e.name === 'AbortError' || !isActive(p) && p.run.status !== 'done') { /* stopped or paused */ }
+    else { setStatus(p, 'error', e.message); toast(`${p.name}: ${e.message}`, 'err'); }
+  } finally { r.loop = false; r.working = null; touch(p); }
+}
+async function activate(p, b) {
+  const r = rt(p); r.working = b.id; touch(p, b);
+  const items = p.run.inbox[b.id].splice(0);
+  const firstItem = items.find(i => i.from !== 'app') || items[0];
+  setNow(p, b, firstItem ? `Works on: ${firstSentence(firstItem.text)}` : 'Works.');
+  if (items.some(i => i.from !== 'app')) p.run.nudges = 0;
+  const conv = p.run.conv[b.id] ||= [];
+  repairConv(conv);
+  await trimHistory(p, b, conv);
+  const parts = [];
+  for (const m of items) parts.push(fmtIncoming(p, m) + (m.kind === 'task' ? await packFiles(p, m.files) : ''));
+  const first = { role: 'user', content: [{ type: 'text', text: parts.join('\n\n') }] };
+  conv.push(first);
+  try {
+    for (let step = 0; step < MAX_STEPS; step++) {
+      if (!isActive(p)) break;
+      const lim = limitProblem(b);
+      if (lim) { logTo(p, b, { dir: 'note', kind: 'error', text: lim }); throw new Error(lim); }
+      const notes = p.run.notes[b.id]?.splice(0) || [];
+      if (notes.length) { const last = conv[conv.length - 1]; const extra = notes.map(n => ({ type: 'text', text: `[Note from the user, one time]\n${n}` })); if (last.role === 'user') last.content.push(...extra); else conv.push({ role: 'user', content: extra }); }
+      const tools = toolsFor(p, b);
+      const res = await callModel(b, systemFor(p, b), conv, tools, r.ctrl?.signal);
+      addUsage(p, b, res.usage);
+      conv.push(res.message);
+      const text = res.message.content.filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+      if (text) logTo(p, b, { dir: 'note', kind: 'text', text });
+      const calls = res.message.content.filter(c => c.type === 'tool_use');
+      if (!calls.length) break;
+      const results = []; let onlyMsg = true;
+      for (const c of calls) {
+        const ends = MSG_TOOLS.has(c.name) && !(c.name === 'ask_user' && p.mode === 'auto');
+        if (!ends) { onlyMsg = false; logTo(p, b, { dir: 'note', kind: 'tool', text: `${c.name}(${trunc(JSON.stringify(c.input), 300)})` }); setNow(p, b, toolNow(c)); }
+        const out = await runTool(p, b, c);
+        if (out.err) onlyMsg = false;
+        if (!MSG_TOOLS.has(c.name) || out.err) logTo(p, b, { dir: 'note', kind: out.err ? 'error' : 'tool', text: '→ ' + trunc(out.text, 600) });
+        results.push({ type: 'tool_result', id: c.id, name: c.name, content: String(out.text ?? ''), is_error: !!out.err });
+      }
+      conv.push({ role: 'user', content: results });
+      if ((onlyMsg && !p.run.notes[b.id]?.length) || p.run.status === 'done') break;
+      if (step === MAX_STEPS - 1) logTo(p, b, { dir: 'note', kind: 'error', text: `Step limit (${MAX_STEPS}) for one turn reached.` });
+    }
+  } catch (e) {
+    // Keep the messages so that Resume can continue.
+    if (conv[conv.length - 1] === first) { conv.pop(); p.run.inbox[b.id].unshift(...items); }
+    else { repairConv(conv); (p.run.inbox[b.id] ||= []).unshift({ id: uid(), from: 'app', to: b.id, kind: 'note', text: 'Your turn was interrupted. Continue your work.' }); }
+    if (e.name !== 'AbortError') logTo(p, b, { dir: 'note', kind: 'error', text: e.message });
+    throw e;
+  } finally {
+    r.working = null;
+    if (b.now.startsWith('Works') || b.now.startsWith('Runs') || b.now.startsWith('Writes') || b.now.startsWith('Reads')) setNow(p, b, 'Finished its turn. Waits for messages.');
+    touch(p, b);
+  }
+}
+// When a conversation gets long, keep the last turns and change the older turns into one short summary (cheap model).
+async function trimHistory(p, b, conv) {
+  if (conv.length <= TRIM_AT) return;
+  let cut = conv.length - TRIM_KEEP;
+  while (cut > 1 && !(conv[cut].role === 'user' && !conv[cut].content.some(c => c.type === 'tool_result'))) cut--;
+  if (cut <= 2) return;
+  const old = conv.slice(0, cut);
+  const text = old.map(m => m.content.map(c => c.type === 'text' ? `${m.role}: ${trunc(c.text, 1500)}` : c.type === 'tool_use' ? `${m.role} used ${c.name}(${trunc(JSON.stringify(c.input), 300)})` : `result of ${c.name}: ${trunc(c.content, 600)}`).join('\n')).join('\n');
+  const cheap = { ...b, model: customOf(b.provider) ? b.model : (CHEAP_MODEL[b.provider] || b.model) };
+  try {
+    const res = await callModel(cheap, `You make short summaries of agent work. ${STE}`, [{ role: 'user', content: [{ type: 'text', text: `Summarize this earlier work of agent "${b.name}" in max 12 short lines. Keep: the task, decisions, facts, file names, results, and open items. Drop the rest.\n\n${trunc(text, 60000)}` }] }], [], rt(p).ctrl?.signal);
+    addUsage(p, b, res.usage);
+    const sum = res.message.content.filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+    if (!sum) return;
+    const kept = conv.slice(cut).map(m => { const x = { ...m }; delete x.raw; return x; });   // drop provider thinking blocks: the history changed
+    conv.splice(0, conv.length, { role: 'user', content: [{ type: 'text', text: `[Summary of your earlier work]\n${sum}` }] }, { role: 'assistant', content: [{ type: 'text', text: 'Understood.' }] }, ...kept);
+    logTo(p, b, { dir: 'note', kind: 'note', text: `History trimmed: ${old.length} messages became a summary.` });
+  } catch (e) { if (e.name === 'AbortError') throw e; logTo(p, b, { dir: 'note', kind: 'error', text: 'History trim failed: ' + e.message }); }
+}
+function toolNow(c) {
+  const a = c.input || {};
+  return { read_file: `Reads ${a.path}.`, write_file: `Writes ${a.path}.`, list_files: 'Reads the file list.', run_js: 'Runs JavaScript.', run_python: 'Runs Python.', run_shell: `Runs: ${trunc(a.cmd, 60)}`, read_memory: `Reads memory (${a.file}).`, assign_skills: 'Works: assigns skills.', share_context: 'Works: shares context with the team.', record_done: 'Works: updates done.md.', add_todo: 'Works: updates todo.md.', complete_todo: 'Works: updates todo.md.', ask_user: 'Works.' }[c.name] || `Works: ${c.name}.`;
+}
+
+/* ================= Memory ================= */
+async function updateMemory(p, why, auto) {
+  const r = rt(p);
+  if (!handles.has(p.id)) { if (!auto) toast('Select a project folder in Settings first.', 'err'); return; }
+  if (!(await ensurePerm(p, !auto))) { if (!auto) toast('No access to the project folder.', 'err'); return; }
+  if (r.mem) return; r.mem = true;
+  const root = rootOf(p);
+  try {
+    const fresh = p.log.filter(e => e.n > (p.memPtr || 0));
+    if (!fresh.length && auto) return;
+    const [summary, todo, done] = await Promise.all(['summary.md', 'todo.md', 'done.md'].map(f => readComposer(p, f)));
+    const doneItems = memItems(done), lastN = Math.max(0, ...doneItems.map(i => i.n));
+    let events = fresh.map(e => `#${e.n} ${e.from} → ${e.to} [${e.kind}]: ${trunc(e.text, 500)}`).join('\n');
+    if (events.length > 40000) events = '…\n' + events.slice(-40000);
+    const sys = `You update the memory files of a software project. ${STE} Keep each item to one short line. Return only JSON.`;
+    const prompt = `Reason for this update: ${why || 'manual update'}\n\nCurrent summary.md:\n${summary || '(empty)'}\n\nCurrent todo.md (open items):\n${todo || '(empty)'}\n\nLast item number in done.md: ${lastN}. Last 5 items:\n${doneItems.slice(-5).map(i => i.line).join('\n') || '(none)'}\n\nNew events since the last update (only these changed):\n${events || '(none)'}\n\nReturn JSON with this shape:\n{"done":[{"text":"what we did","why":"the reason"}],"todo":["open item", "..."],"summary":"..."}\n- done: only NEW completed work from the events. Short items.\n- todo: the full new list of open items.\n- summary: approximately 200 words. Tell what is in each file of .composer/ (summary.md, skills.md, done.md, todo.md, agents/), the current state, and where we stopped.`;
+    const lim = limitProblem(root); if (lim) { toast(lim, 'err'); return; }
+    const res = await callModel(root, sys, [{ role: 'user', content: [{ type: 'text', text: prompt }] }], [], r.ctrl?.signal);
+    addUsage(p, root, res.usage);
+    const j = parseJsonLoose(res.message.content.map(c => c.text || '').join(''));
+    let n = lastN;
+    const add = (j.done || []).map(d => `${++n}. ${String(d.text).trim()} Why: ${String(d.why || '').trim()}`);
+    if (add.length) await writeComposer(p, 'done.md', (done ? done.replace(/\n*$/, '\n') : '# Done\n\n') + add.join('\n') + '\n');
+    await writeComposer(p, 'todo.md', '# Todo\n\n' + (j.todo || []).map((t, i) => `${i + 1}. ${t}`).join('\n') + '\n');
+    if (j.summary) await writeComposer(p, 'summary.md', '# Summary\n\n' + j.summary.trim() + '\n');
+    writeSkillsIndex(p);
+    p.memPtr = fresh.length ? fresh[fresh.length - 1].n : p.memPtr;
+    projLog(p, { from: 'App', to: 'Memory', kind: 'note', text: `Memory updated (${add.length} new done items).` });
+    toast(`${p.name}: memory updated.`); touch(p);
+  } catch (e) { if (e.name !== 'AbortError') toast('Memory update failed: ' + e.message, 'err'); }
+  finally { r.mem = false; }
+}
+
+/* ================= Rendering ================= */
+let frameQueued = false, dirtyAll = false, dragging = false;
+function touch(p, b) {
+  saveProject(p);
+  if (p.id === activeId) { dirtyAll = true; queueFrame(); } else queueFrame();
+}
+function queueFrame() {
+  if (frameQueued) return; frameQueued = true;
+  requestAnimationFrame(() => {
+    frameQueued = false; renderTabs(); renderTopbar(); renderActionsLive(); renderProjects();
+    if (dirtyAll && !dragging) { dirtyAll = false; renderCanvas(); renderPanelLive(); }
+  });
+}
+function renderAll() { applyTheme(); renderTabs(); renderTopbar(); renderCanvas(); renderPanel(); renderProjects(); }
+function applyTheme() {
+  const t = settings.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : settings.theme;
+  document.documentElement.dataset.theme = t;
+}
+function dotClass(p) { return { running: 'running', waiting: 'waiting', done: 'done', error: 'error' }[p.run.status] || ''; }
+
+function renderTabs() {
+  const el = $('#tablist'); el.replaceChildren();
+  for (const id of openTabs) {
+    const p = projects.get(id); if (!p) continue;
+    const tab = h('div', { class: 'tab' + (id === activeId ? ' on' : ''), title: `${p.name} · ${p.run.status}`, onclick: () => switchTab(id) },
+      h('span', { class: 'dot ' + dotClass(p) }),
+      h('span', { class: 'tname', ondblclick: e => { e.stopPropagation(); renameTab(tab, p); } }, p.name),
+      h('button', { class: 'x', title: 'Close tab', onclick: e => { e.stopPropagation(); closeTab(id); } }, '×'));
+    el.append(tab);
+  }
+}
+function renameTab(tab, p) {
+  const inp = h('input', { value: p.name });
+  const done = () => { p.name = inp.value.trim() || p.name; touch(p); renderTabs(); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = p.name; inp.blur(); } });
+  inp.addEventListener('blur', done);
+  tab.querySelector('.tname').replaceWith(inp); inp.focus(); inp.select();
+}
+function renderTopbar() {
+  const p = cur(); if (!p) return;
+  if (document.activeElement !== $('#task')) $('#task').value = p.task;
+  $('#mode').value = p.mode;
+  const st = p.run.status, act = isActive(p);
+  const newGoal = act && p.run.kicked && p.task.trim() && p.task.trim() !== p.run.goal;
+  $('#runBtn').disabled = act && !newGoal; $('#pauseBtn').disabled = !act; $('#stopBtn').disabled = st === 'idle' || st === 'done';
+  $('#runBtn').textContent = newGoal ? '⟳' : '▶';
+  $('#runBtn').title = newGoal ? 'Send the new main task to the Organizer' : ['paused', 'error'].includes(st) ? 'Resume' : 'Run';
+  const n = actionItems(p).length; $('#actN').textContent = n ? ' ' + n : ''; $('#actBtn').classList.toggle('on', n > 0);
+  const label = { idle: 'Idle', running: 'Running…', waiting: 'Waiting for you', paused: 'Paused', done: 'Done', error: 'Error' }[st] || st;
+  $('#runStatus').textContent = label; $('#runStatus').title = p.run.error || '';
+  $('#runStatus').style.color = st === 'error' ? 'var(--bad)' : st === 'waiting' ? 'var(--warn)' : '';
+}
+
+/* ----- canvas ----- */
+let zoom = 1;
+const fitPending = new Set();
+function fitZoom(p) {
+  const wrap = $('#canvasWrap'), mx = Math.max(...p.blocks.map(b => b.x + BW)) + 30, my = Math.max(...p.blocks.map(b => b.y + BH)) + 60;
+  return clamp(Math.min(wrap.clientWidth / mx, wrap.clientHeight / my, 1), 0.3, 1);
+}
+function applyZoom(w, hh) {
+  w = w || parseFloat($('#canvas').style.width); hh = hh || parseFloat($('#canvas').style.height);
+  $('#canvas').style.transform = `scale(${zoom})`;
+  $('#sizer').style.width = w * zoom + 'px'; $('#sizer').style.height = hh * zoom + 'px';
+  $('#zoomFit').textContent = Math.round(zoom * 100) + '%';
+}
+function setZoom(z) { zoom = clamp(z, 0.3, 2); applyZoom(); }
+function renderCanvas() {
+  const p = cur(); const wrap = $('#blocks'); wrap.replaceChildren(); if (!p) return;
+  const w = Math.max(1600, ...p.blocks.map(b => b.x + BW + 300)), hh = Math.max(1000, ...p.blocks.map(b => b.y + BH + 300));
+  $('#canvas').style.width = w + 'px'; $('#canvas').style.height = hh + 'px';
+  if (fitPending.has(p.id)) { fitPending.delete(p.id); zoom = fitZoom(p); }
+  applyZoom(w, hh);
+  $('#links').setAttribute('width', w); $('#links').setAttribute('height', hh);
+  for (const b of p.blocks) wrap.append(blockEl(p, b));
+  drawLinks();
+}
+function blockState(p, b) {
+  if (limitProblem(b)) return { cls: 'err', label: 'Stopped: limit reached' };
+  if (actionItems(p).some(a => a.from === b.id)) return { cls: 'wait', label: 'Waits for you' };
+  if (rt(p).working === b.id) return { cls: 'run', label: 'Working' };
+  if (p.run.inbox[b.id]?.length) return { cls: 'queue', label: 'Has messages to do' };
+  if (p.run.status === 'error' && b.log.at(-1)?.kind === 'error') return { cls: 'err', label: 'Error' };
+  if (p.run.status === 'done' && b === rootOf(p)) return { cls: 'done', label: 'Done' };
+  return { cls: '', label: 'Idle' };
+}
+let tipFor = null;
+function showTip(b, el) {
+  tipFor = b.id; const t = $('#tip'); t.textContent = b.now || 'Idle. No work now.'; t.style.display = 'block';
+  const r = el.getBoundingClientRect(); t.style.left = Math.min(innerWidth - 290, r.left) + 'px'; t.style.top = (r.bottom + 6) + 'px';
+}
+function hideTip() { tipFor = null; $('#tip').style.display = 'none'; }
+function updateTip(b) { if (tipFor === b.id) $('#tip').textContent = b.now || 'Idle. No work now.'; const n = document.getElementById('pNow'); if (n && cur() && selection.get(cur().id) === b.id) n.textContent = b.now || 'Idle.'; }
+function ringColor(pct) { return pct < 0.6 ? 'var(--ok)' : pct < 0.85 ? 'var(--warn)' : 'var(--bad)'; }
+function blockEl(p, b) {
+  const r = rt(p), used = blockUsed(b), lim = b.limit.value, C = 94.25;
+  const pct = Math.max(lim > 0 ? clamp(used / lim, 0, 1) : 0, planPct(b.provider));
+  const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  ring.setAttribute('class', 'ring'); ring.setAttribute('viewBox', '0 0 36 36');
+  ring.innerHTML = `<circle class="bg" cx="18" cy="18" r="15"/><circle class="fg" cx="18" cy="18" r="15" stroke="${ringColor(pct)}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/>`;
+  const inbox = p.run.inbox[b.id]?.length || 0;
+  const st = blockState(p, b), acts = actionItems(p).filter(a => a.from === b.id);
+  const el = h('div', {
+    class: 'block' + (selection.get(p.id) === b.id ? ' sel' : '') + (r.working === b.id ? ' working' : '') + (limitProblem(b) ? ' stopped' : ''),
+    style: `left:${b.x}px;top:${b.y}px`, 'data-id': b.id, onpointerdown: e => startDrag(e, p, b),
+    onpointerenter: e => { if (e.pointerType === 'mouse') showTip(b, el); }, onpointerleave: hideTip,
+  },
+    h('div', { class: 'bhead' }, h('span', { class: 'led ' + st.cls, title: st.label }), h('span', { class: 'bname', title: b.name }, b.name), h('span', { class: 'role' }, b.role)),
+    h('div', { class: 'bmodel', title: `${PROVIDERS[b.provider]?.label || b.provider} · ${b.model}` }, b.model),
+    h('div', { class: 'busage' }, ring, h('div', { style: 'min-width:0;flex:1' },
+      h('div', { class: 'ut' }, lim > 0 ? `${b.limit.unit === 'usd' ? fmtUsd(used) : fmtTok(used)} / ${fmtAmount(lim, b.limit.unit)}` : fmtAmount(used, b.limit.unit)),
+      h('div', { class: 'pl cdb', 'data-prov': b.provider, title: 'Provider plan (Settings). All blocks and projects share it.' }, cdShort(b.provider)))),
+    h('div', { class: 'port', title: 'Drag to another block to draw a link', onpointerdown: e => startLinkDrag(e, p, b) }),
+    inbox ? h('span', { class: 'badge', title: 'Messages waiting' }, inbox) : null,
+    acts.length ? h('span', { class: 'alert', title: 'Your action is necessary', onpointerdown: e => e.stopPropagation(), onclick: e => { e.stopPropagation(); popupAction(p, acts[0].id); } }, '!') : null);
+  return el;
+}
+function planPct(prov) { const pl = settings.plans[prov]; if (!pl || !(pl.value > 0)) return 0; const u = provUsage(prov); return clamp((pl.unit === 'usd' ? u.usd : u.tok) / pl.value, 0, 1); }
+function planUsedText(prov) {
+  const pl = settings.plans[prov], u = provUsage(prov);
+  return pl.value > 0 ? `${pl.unit === 'usd' ? fmtUsd(u.usd) : fmtTok(u.tok)} / ${fmtAmount(pl.value, pl.unit)}` : `${fmtTok(u.tok)} tok · ${fmtUsd(u.usd)}`;
+}
+function cdShort(prov) {
+  const plan = settings.plans[prov], pb = periodBounds(plan);
+  const head = plan.value > 0 ? 'Plan ' + planUsedText(prov).replace(' / ', '/') : PROVIDERS[prov]?.label || prov;
+  return pb ? `${head}\n${plan.period} · resets in ${fmtDur(pb.e - Date.now())}` : head;
+}
+function cdText(prov) {
+  const plan = settings.plans[prov], pb = periodBounds(plan), label = PROVIDERS[prov]?.label || prov;
+  const head = plan.value > 0 ? `${label} plan ${planUsedText(prov)}` : label;
+  if (!pb) return plan.value > 0 ? `${head} · ${plan.period}` : head;
+  return `${head} · ${plan.period} · resets in ${fmtDur(pb.e - Date.now())}`;
+}
+function pathD(p, kind, a, b) {
+  if (kind === 'pc') {
+    const x1 = a.x + BW / 2, y1 = a.y + BH, x2 = b.x + BW / 2, y2 = b.y, dy = Math.max(30, (y2 - y1) / 2);
+    return `M${x1},${y1} C${x1},${y1 + dy} ${x2},${y2 - dy} ${x2},${y2 - 2}`;
+  }
+  const ca = { x: a.x + BW / 2, y: a.y + BH / 2 }, cb = { x: b.x + BW / 2, y: b.y + BH / 2 };
+  const edge = (c, dx, dy) => { const t = Math.min(dx ? (BW / 2 + 4) / Math.abs(dx) : Infinity, dy ? (BH / 2 + 4) / Math.abs(dy) : Infinity); return { x: c.x + dx * t, y: c.y + dy * t }; };
+  const dx = cb.x - ca.x, dy = cb.y - ca.y; const s = edge(ca, dx, dy), e = edge(cb, -dx, -dy);
+  return `M${s.x},${s.y} L${e.x},${e.y}`;
+}
+function drawLinks() {
+  const p = cur(), svg = $('#links'); if (!p) return;
+  svg.innerHTML = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--grey)" stroke="none"/></marker></defs>`;
+  const NS = 'http://www.w3.org/2000/svg';
+  for (const b of p.blocks) {
+    const par = blockById(p, b.parent); if (!par) continue;
+    const el = document.createElementNS(NS, 'path'); el.setAttribute('d', pathD(p, 'pc', par, b)); el.setAttribute('id', 'pc-' + b.id); el.setAttribute('marker-end', 'url(#arr)'); svg.append(el);
+  }
+  for (const l of p.links) {
+    const a = blockById(p, l.a), b = blockById(p, l.b); if (!a || !b) continue;
+    const el = document.createElementNS(NS, 'path'); el.setAttribute('d', pathD(p, 'ln', a, b)); el.setAttribute('id', 'ln-' + l.a + '-' + l.b);
+    el.setAttribute('class', 'custom'); el.setAttribute('marker-end', 'url(#arr)'); el.setAttribute('marker-start', 'url(#arr)'); svg.append(el);
+  }
+}
+function animateMsg(p, fromId, toId, kind) {
+  if (p.id !== activeId) return;
+  const from = blockById(p, fromId); if (!from) return;
+  let path, reverse = false;
+  if (kind === 'done') { const pulse = document.querySelector(`.block[data-id="${fromId}"]`); pulse?.animate([{ boxShadow: '0 0 0 0 var(--ok)' }, { boxShadow: '0 0 0 16px transparent' }], 900); return; }
+  const to = blockById(p, toId); if (!to) return;
+  if (to.parent === from.id) path = document.getElementById('pc-' + to.id);
+  else if (from.parent === to.id) { path = document.getElementById('pc-' + from.id); reverse = true; }
+  else { path = document.getElementById(`ln-${from.id}-${to.id}`); if (!path) { path = document.getElementById(`ln-${to.id}-${from.id}`); reverse = true; } }
+  if (!path) return;
+  const color = kind === 'task' ? 'var(--task)' : kind === 'report' ? 'var(--report)' : 'var(--ok)';
+  path.classList.add('hot', kind);
+  const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); dot.setAttribute('r', 5); dot.setAttribute('fill', color); $('#links').append(dot);
+  const len = path.getTotalLength(), t0 = performance.now(), dur = 900;
+  const step = now => {
+    const k = clamp((now - t0) / dur, 0, 1), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    const pt = path.getPointAtLength(len * (reverse ? 1 - e : e)); dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y);
+    if (k < 1 && dot.isConnected) requestAnimationFrame(step); else { dot.remove(); setTimeout(() => path.classList.remove('hot', kind), 500); }
+  };
+  requestAnimationFrame(step);
+}
+function startDrag(e, p, b) {
+  if (e.button !== 0 || e.target.classList.contains('port')) return;
+  const el = e.currentTarget, sx = e.clientX, sy = e.clientY, ox = b.x, oy = b.y; let moved = false;
+  el.setPointerCapture(e.pointerId); dragging = true;
+  const mv = ev => {
+    const dx = ev.clientX - sx, dy = ev.clientY - sy; if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+    if (!moved) hideTip(); moved = true; el.style.cursor = 'grabbing';
+    b.x = snap(ox + dx / zoom); b.y = snap(oy + dy / zoom);
+    el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; drawLinks();
+  };
+  const up = () => {
+    el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+    dragging = false;
+    if (moved) touch(p); else select(p, b.id);
+    if (dirtyAll) queueFrame();
+  };
+  el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+function startLinkDrag(e, p, b) {
+  e.stopPropagation(); e.preventDefault();
+  const svg = $('#links'), rect = $('#canvas').getBoundingClientRect();
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'path'); line.setAttribute('class', 'tmp'); svg.append(line);
+  const x0 = b.x + BW, y0 = b.y + BH / 2; dragging = true;
+  const mv = ev => line.setAttribute('d', `M${x0},${y0} L${(ev.clientX - rect.left) / zoom},${(ev.clientY - rect.top) / zoom}`);
+  const up = ev => {
+    document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); line.remove(); dragging = false;
+    const tgt = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.block');
+    if (tgt) addLink(p, b.id, tgt.dataset.id);
+  };
+  document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+}
+function addLink(p, a, b) {
+  const A = blockById(p, a), B = blockById(p, b);
+  if (!A || !B || a === b) return;
+  if (A.parent === b || B.parent === a) return toast('These blocks are already parent and child.');
+  if (p.links.some(l => (l.a === a && l.b === b) || (l.a === b && l.b === a))) return toast('This link already exists.');
+  p.links.push({ a, b }); touch(p); toast(`Link: ${A.name} ↔ ${B.name}`);
+  if (selection.get(p.id)) renderPanel();
+}
+let sideTab = null;
+function select(p, id) { selection.set(p.id, id); sideTab = id ? 'block' : (sideTab === 'block' ? null : sideTab); renderCanvas(); renderPanel(); }
+
+/* ----- side panel ----- */
+function renderPanel() {
+  const p = cur(), panel = $('#panel'), main = $('#main');
+  const b = p && blockById(p, selection.get(p.id));
+  if (sideTab === 'block' && !b) sideTab = null;
+  main.classList.toggle('withpanel', !!sideTab); panel.replaceChildren(); actSig = '';
+  if (!sideTab || !p) return;
+  const n = actionItems(p).length;
+  panel.append(h('div', { class: 'stabs' },
+    b ? h('button', { class: 't' + (sideTab === 'block' ? ' on' : ''), onclick: () => { sideTab = 'block'; renderPanel(); } }, b.name) : null,
+    h('button', { class: 't' + (sideTab === 'actions' ? ' on' : ''), onclick: () => { sideTab = 'actions'; renderPanel(); } }, 'Actions', n ? h('span', { class: 'cnt' }, n) : null),
+    h('span', { class: 'sp' }),
+    h('button', { class: 'ghost', title: 'Close', onclick: () => { sideTab = null; selection.set(p.id, null); renderCanvas(); renderPanel(); } }, '×')));
+  if (sideTab === 'actions') { panel.append(h('div', { id: 'actList' })); renderActionsLive(true); return; }
+  const upd = (fn, full) => e => { fn(e.target); touch(p, b); if (full) renderPanel(); };
+  const prov = h('select', { onchange: upd(t => { b.provider = t.value; b.model = PROVIDERS[t.value].models[0] || ''; clampLimit(b); }, true) },
+    ...Object.entries(PROVIDERS).map(([k, v]) => h('option', { value: k, selected: k === b.provider }, v.label)));
+  const dl = h('datalist', { id: 'models-dl' }, ...(PROVIDERS[b.provider]?.models || []).map(m => h('option', { value: m })));
+  const model = h('input', { value: b.model, list: 'models-dl', oninput: upd(t => { if (t.value.trim()) b.model = t.value.trim(); }) });
+  model.setAttribute('list', 'models-dl');
+  const others = p.blocks.filter(x => x.id !== b.id && !descendants(p, b).includes(x));
+  const parentSel = h('select', { onchange: upd(t => { b.parent = t.value || null; p.links = p.links.filter(l => !((l.a === b.id && l.b === b.parent) || (l.b === b.id && l.a === b.parent))); }, true) },
+    h('option', { value: '' }, '(none, top level)'), ...others.map(x => h('option', { value: x.id, selected: x.id === b.parent }, x.name)));
+  const linkSel = h('select', { onchange: e => { if (e.target.value) addLink(p, b.id, e.target.value); } },
+    h('option', { value: '' }, 'Add link to…'), ...p.blocks.filter(x => x.id !== b.id && x.parent !== b.id && b.parent !== x.id && !linkedOf(p, b).includes(x)).map(x => h('option', { value: x.id }, x.name)));
+  panel.append(
+    h('div', { class: 'hint' }, 'Now: ', h('span', { id: 'pNow' }, b.now || 'Idle.')),
+    h('label', {}, 'One-time note to this agent (it gets it next to its other work)'),
+    (() => { const ta = h('textarea', { rows: 2, placeholder: 'For example: Do not use Wikipedia.' }); const send = () => { if (!ta.value.trim()) return; sendNote(p, b, ta.value); ta.value = ''; toast(`Note sent to ${b.name}.`); };
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(); });
+      return h('div', { class: 'row', style: 'align-items:flex-end' }, ta, h('button', { style: 'flex:none', onclick: send }, 'Send')); })(),
+    h('div', { class: 'row' },
+      h('div', {}, h('label', {}, 'Name'), h('input', { value: b.name, onchange: upd(t => { b.name = uniqueName(p, t.value, b.id); t.value = b.name; }) })),
+      h('div', {}, h('label', {}, 'Role'), h('input', { value: b.role, list: 'roles-dl', oninput: upd(t => { b.role = t.value.trim() || 'Worker'; }) }))),
+    h('datalist', { id: 'roles-dl' }, ...Object.keys(PROMPTS).map(r => h('option', { value: r }))),
+    h('div', { class: 'row' }, h('div', {}, h('label', {}, 'Provider'), prov), h('div', {}, h('label', {}, 'Model'), model, dl)),
+    h('label', {}, 'Parent'), parentSel,
+    h('label', {}, 'System prompt (task of the agent)'),
+    h('textarea', { rows: 6, value: b.prompt, oninput: upd(t => { b.prompt = t.value; }) }),
+    h('label', {}, 'Usage limit for this block (0 = no limit; never more than the plan limit)'),
+    h('div', { class: 'row' },
+      h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', value: b.limit.value, oninput: upd(t => { b.limit.value = Math.max(0, +t.value || 0); }),
+        onchange: e => { if (clampLimit(b)) { e.target.value = b.limit.value; touch(p, b); toast(`The limit cannot be more than the ${PROVIDERS[b.provider].label} plan limit. Set to ${fmtAmount(b.limit.value, b.limit.unit)}.`); } } }),
+      h('select', { onchange: upd(t => { b.limit.unit = t.value; clampLimit(b); }, true) }, h('option', { value: 'tok', selected: b.limit.unit === 'tok' }, 'tokens'), h('option', { value: 'usd', selected: b.limit.unit === 'usd' }, 'USD'))),
+    h('h3', {}, 'Skills'),
+    skills.length ? h('div', { class: 'chips' }, ...skills.map(s => h('label', { class: 'chip', style: 'margin:0;color:inherit', title: s.desc },
+      h('input', { type: 'checkbox', checked: b.skills.includes(s.id), onchange: e => { b.skills = e.target.checked ? [...b.skills, s.id] : b.skills.filter(x => x !== s.id); touch(p, b); writeAgentSkills(p); } }), s.name)))
+      : h('div', { class: 'hint' }, 'No skills. Add skills in the Skills menu.'),
+    h('div', { class: 'hint', style: 'margin-top:4px' }, 'The Organizer assigns skills at the start of the project. You can change them here.'),
+    h('h3', {}, 'Links'),
+    h('div', { class: 'chips' }, ...linkedOf(p, b).map(x => h('span', { class: 'chip' }, '↔ ' + x.name, h('button', { title: 'Remove link', onclick: () => { p.links = p.links.filter(l => !((l.a === b.id && l.b === x.id) || (l.b === b.id && l.a === x.id))); touch(p); renderPanel(); } }, '×')))),
+    h('div', { style: 'margin-top:6px' }, linkSel),
+    h('h3', {}, 'Usage'), h('div', { id: 'pUsage' }),
+    h('h3', {}, 'Message log'), h('div', { class: 'log', id: 'pLog' }),
+    h('div', { class: 'row', style: 'margin-top:14px' },
+      h('button', { onclick: () => addChild(p, b) }, '+ Child block'),
+      h('button', { onclick: () => deleteBlock(p, b), style: 'color:var(--bad)' }, 'Delete block')));
+  renderPanelLive();
+}
+function renderPanelLive() { renderPanelUsage(); renderPanelLog(); }
+function renderPanelUsage() {
+  const p = cur(), el = $('#pUsage'); if (!p || !el) return; const b = blockById(p, selection.get(p.id)); if (!b) return;
+  const u = provUsage(b.provider), plan = settings.plans[b.provider];
+  el.replaceChildren(h('div', { class: 'kv' },
+    h('span', {}, 'Input'), h('span', {}, fmtTok(b.usage.in) + ' tok'),
+    h('span', {}, 'Output'), h('span', {}, fmtTok(b.usage.out) + ' tok'),
+    h('span', {}, 'Cost'), h('span', {}, fmtUsd(b.usage.usd)),
+    h('span', {}, 'Limit'), h('span', {}, b.limit.value > 0 ? fmtAmount(b.limit.value, b.limit.unit) : 'none'),
+    h('span', {}, PROVIDERS[b.provider]?.label + ' plan'), h('span', { class: 'pu', 'data-prov': b.provider }, planUsedText(b.provider) + (plan.value > 0 ? '' : ' (no limit)')),
+    h('span', {}, 'Reset'), h('span', { class: 'rs', 'data-prov': b.provider }, resetText(b.provider))));
+}
+function resetText(prov) { const pb = periodBounds(settings.plans[prov]); return pb ? `in ${fmtDur(pb.e - Date.now())} (${new Date(pb.e).toLocaleString()})` : 'Set "Reset start" in Settings'; }
+function renderPanelLog() {
+  const p = cur(), el = $('#pLog'); if (!p || !el) return; const b = blockById(p, selection.get(p.id)); if (!b) return;
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
+  const dirTxt = e => e.dir === 'in' ? `← ${e.kind} from ${e.peer}` : e.dir === 'out' ? `→ ${e.kind} to ${e.peer}` : e.kind;
+  el.replaceChildren(...(b.log.length ? b.log.slice(-200).map(e => h('div', { class: 'k-' + e.kind }, h('span', { class: 'meta' }, `${fmtTime(e.t)} · ${dirTxt(e)}`), trunc(e.text, 4000))) : [h('div', { class: 'hint' }, 'No messages yet.')]));
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+function addChild(p, parent) {
+  parent = parent || blockById(p, selection.get(p.id)) || rootOf(p);
+  const kids = parent ? childrenOf(p, parent) : [];
+  const x = parent ? parent.x + (kids.length - 1) * 90 : 80, y = parent ? parent.y + 200 : 60;
+  const b = mkBlock(uniqueName(p, 'Worker'), 'Worker', snap(Math.max(0, x)), snap(y), parent?.id, WORKER_MODEL[parent?.provider] || parent?.model || 'claude-sonnet-5-5');
+  clampLimit(b);
+  p.blocks.push(b); touch(p); select(p, b.id);
+}
+function deleteBlock(p, b) {
+  const kids = childrenOf(p, b);
+  if (!confirm(`Delete "${b.name}"?` + (kids.length ? ` Its ${kids.length} child block(s) move to its parent.` : ''))) return;
+  kids.forEach(k => k.parent = b.parent);
+  p.blocks = p.blocks.filter(x => x !== b); p.links = p.links.filter(l => l.a !== b.id && l.b !== b.id);
+  delete p.run.inbox[b.id]; p.run.outbox = p.run.outbox.filter(m => m.from !== b.id && m.to !== b.id);
+  selection.delete(p.id); touch(p); renderCanvas(); renderPanel();
+}
+
+/* ----- actions: questions, approvals, team proposal ----- */
+function actionItems(p) {
+  if (!p) return [];
+  const out = [], r = rt(p);
+  if (p.run.proposal) out.push({ type: 'proposal', id: 'proposal', from: rootOf(p)?.id, t: 0 });
+  if (r.shell) out.push({ type: 'shell', id: 'shell', from: r.shell.from, t: 1 });
+  for (const q of p.run.questions) out.push({ type: 'q', id: q.id, from: q.from, t: q.t || 2, q });
+  if (p.mode === 'full') for (const m of p.run.outbox) out.push({ type: 'msg', id: m.id, from: m.from, t: m.t || 2, m });
+  return out.sort((a, b) => a.t - b.t);
+}
+let actSig = '', actOpen = null;
+function renderActionsLive(force) {
+  const p = cur(), list = document.getElementById('actList'); if (!p || !list) return;
+  const items = actionItems(p), sig = items.map(i => i.id).join() + '|' + (actOpen || '');
+  if (!force && sig === actSig) return;
+  if (!items.some(i => i.id === actOpen)) actOpen = items[0]?.id || null;
+  actSig = items.map(i => i.id).join() + '|' + (actOpen || '');
+  list.replaceChildren(...(items.length ? items.map(it => h('div', { class: 'act' },
+    h('div', { class: 'ah', onclick: () => { actOpen = actOpen === it.id ? null : it.id; renderActionsLive(true); } },
+      h('span', { class: 'led wait' }), h('span', { class: 'w' }, actTitle(p, it)), h('span', { class: 'hint' }, actOpen === it.id ? '▾' : '▸')),
+    actOpen === it.id ? h('div', { class: 'ab' }, actBody(p, it, () => {})) : null))
+    : [h('div', { class: 'hint', style: 'padding:10px 0' }, 'Nothing waits for you.')]));
+  const tabBtn = document.querySelector('.stabs .cnt'); if (tabBtn) tabBtn.textContent = items.length;
+}
+function actTitle(p, it) {
+  const who = nameOf(p, it.from);
+  return it.type === 'proposal' ? 'Team proposal from the Organizer' : it.type === 'shell' ? `${who}: shell command` : it.type === 'q' ? `${who} asks: ${firstSentence(it.q.q)}` : `${who} → ${it.m.kind === 'done' ? 'done' : nameOf(p, it.m.to)} (${it.m.kind})`;
+}
+function actBody(p, it, onDone) {
+  const fin = () => { onDone(); renderPanel(); };
+  if (it.type === 'q') {
+    const ta = h('textarea', { rows: 2, placeholder: 'Or write your own answer…' });
+    const send = v => { if (!String(v).trim()) return; answerQuestion(p, it.id, String(v).trim()); fin(); };
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(ta.value); });
+    return h('div', {}, h('div', { class: 'q' }, it.q.q),
+      ...it.q.options.map((o, i) => h('button', { class: 'opt' + (i === 0 ? ' rec' : ''), onclick: () => send(o) }, o, i === 0 ? h('span', { class: 'tag' }, 'suggested') : null)),
+      h('div', { class: 'row', style: 'align-items:flex-end;margin-top:6px' }, ta, h('button', { class: 'primary', style: 'flex:none', onclick: () => send(ta.value) }, 'Send')));
+  }
+  if (it.type === 'msg' || it.type === 'shell') {
+    const text = it.type === 'shell' ? rt(p).shell.cmd : it.m.text;
+    const ta = h('textarea', { rows: 5, readOnly: true, value: text });
+    return h('div', {}, it.type === 'msg' ? h('div', { class: 'hint', style: 'margin-bottom:4px' }, 'Approve, edit, or reject this message.') : h('div', { class: 'hint' }, 'run_shell command'), ta,
+      h('div', { class: 'row', style: 'margin-top:6px' },
+        h('button', { class: 'primary', title: 'Approve (Ctrl+Enter)', onclick: () => { approve(p, ta.readOnly ? null : ta.value, it.id); fin(); } }, '✓ Approve'),
+        h('button', { onclick: () => { ta.readOnly = false; ta.focus(); } }, '✎ Edit'),
+        h('button', { onclick: () => { reject(p, it.id); fin(); } }, '✗ Reject')));
+  }
+  // team proposal
+  const prop = p.run.proposal, root = rootOf(p);
+  const depth = name => { let d = 1, cur = prop.agents.find(a => a.name === name); const seen = new Set(); while (cur && cur.parent && cur.parent !== root.name && !seen.has(cur.name)) { seen.add(cur.name); d++; cur = prop.agents.find(a => a.name === cur.parent); } return d; };
+  const fb = h('textarea', { rows: 2, placeholder: 'What must change? (optional)' });
+  return h('div', {},
+    prop.reason ? h('div', { class: 'q' }, prop.reason) : null,
+    h('div', { class: 'team' }, h('div', {}, h('strong', {}, root.name)), ...prop.agents.map(a => h('div', { style: `padding-left:${depth(a.name) * 16}px` }, '└ ', h('strong', {}, a.name), ` (${a.role}) `, h('span', { class: 'hint' }, `${a.model || WORKER_MODEL[root.provider] || ''} · ${trunc(a.prompt, 90)}`))),
+      ...(prop.links || []).map(l => h('div', { class: 'hint' }, `↔ ${l.a} — ${l.b}`))),
+    h('div', { class: 'row', style: 'margin-top:6px;flex-wrap:wrap' },
+      h('button', { class: 'primary', onclick: () => { buildTeam(p); fin(); kickoff(p); } }, 'Build this team'),
+      h('button', { onclick: async () => { const t = fb.value.trim(); if (!t) { fb.focus(); return toast('Write what must change.'); } p.run.proposal = null; setStatus(p, 'running'); fin(); try { await proposeTeam(p, t); setStatus(p, 'waiting'); notifyAction(p, 'The Organizer has a new team proposal.'); } catch (e) { setStatus(p, 'error', e.message); toast(e.message, 'err'); } } }, 'Change'),
+      h('button', { onclick: () => { p.run.proposal = null; fin(); kickoff(p); } }, 'Work alone')),
+    h('div', { style: 'margin-top:6px' }, fb));
+}
+function popupAction(p, id) {
+  const it = actionItems(p).find(a => a.id === id); if (!it) return;
+  modal(title(actTitle(p, it)), h('div', { style: 'margin-top:8px' }, actBody(p, it, closeModal)));
+}
+function showActions() { sideTab = 'actions'; renderPanel(); }
+function onNewAction(p, msg, quiet) {
+  if (!quiet) toast(`${p.id === activeId ? '' : p.name + ': '}${msg}`, 'warn');
+  if (p.id === activeId && !sideTab && innerWidth >= 760 && innerHeight >= 500) showActions();
+}
+
+/* ----- tabs & projects ----- */
+function openProject(id) {
+  const p = loadProject(id); if (!p) return toast('Project not found.', 'err');
+  if (!openTabs.includes(id)) openTabs.push(id);
+  switchTab(id);
+}
+function switchTab(id) { if (id !== activeId && (innerWidth < 760 || innerHeight < 500)) fitPending.add(id); activeId = id; saveTabs(); actSig = ''; if (sideTab === 'block') sideTab = null; renderAll(); }
+function createProject() {
+  let n = index.length + 1; while (index.some(e => e.name === `Project ${n}`)) n++; const p = newProject(`Project ${n}`);
+  if (innerWidth < 760 || innerHeight < 500) fitPending.add(p.id);
+  projects.set(p.id, p); saveProject(p, true); openProject(p.id);
+}
+function closeTab(id) {
+  const p = projects.get(id);
+  if (p) { const r = rt(p); if (isActive(p)) { p.run.status = 'paused'; r.ctrl?.abort(); wake(p); } if (r.shell) r.shell.resolve({ ok: false }); saveProject(p, true); }
+  openTabs = openTabs.filter(x => x !== id);
+  if (activeId === id) activeId = openTabs[openTabs.length - 1] || null;
+  if (!activeId) { saveTabs(); return createProject(); }
+  saveTabs(); renderAll();
+}
+function deleteProject(id) {
+  const e = index.find(x => x.id === id); if (!e || !confirm(`Delete project "${e.name}"? This cannot be undone.`)) return;
+  if (openTabs.includes(id)) closeTab(id);
+  projects.delete(id); RT.delete(id); LS.del('p.' + id); idb.del(id).catch(() => {}); idb.del('vfs:' + id).catch(() => {}); handles.delete(id);
+  index = index.filter(x => x.id !== id); saveIndex(); projSig = ''; renderProjects();
+}
+
+/* ----- modals ----- */
+function modal(...content) { const m = $('#modal'); m.replaceChildren(h('div', { class: 'dlg', onclick: e => e.stopPropagation() }, ...content)); m.classList.add('on'); }
+function closeModal() { $('#modal').classList.remove('on'); $('#modal').replaceChildren(); renderAll(); }
+$('#modal').addEventListener('click', closeModal);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal').classList.contains('on')) closeModal(); });
+const title = t => h('h2', {}, t, h('span', { class: 'sp' }), h('button', { class: 'ghost', onclick: closeModal }, '×'));
+
+let projOpen = LS.get('projOpen', false);
+function showProjects(v) { projOpen = v ?? !projOpen; LS.set('projOpen', projOpen); renderProjects(); }
+let projSig = '';
+function renderProjects() {
+  const main = $('#main'), el = $('#projPanel'); main.classList.toggle('withproj', projOpen);
+  if (!projOpen) { projSig = ''; return; }
+  const list = [...index].sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const sig = list.map(e => { const p = projects.get(e.id); return e.id + e.name + (p ? p.run.status : '') + (e.id === activeId) + openTabs.includes(e.id); }).join();
+  if (sig === projSig) return; projSig = sig;
+  const narrow = () => innerWidth < 760 || innerHeight < 500;
+  el.replaceChildren(
+    h('div', { class: 'row', style: 'margin-bottom:8px' }, h('strong', {}, 'Projects'), h('button', { class: 'ghost', style: 'flex:none', title: 'Hide', onclick: () => showProjects(false) }, '«')),
+    h('div', { class: 'row', style: 'margin-bottom:8px' }, h('button', { class: 'primary', onclick: () => { createProject(); if (narrow()) showProjects(false); } }, '+ New'), h('button', { onclick: () => $('#importFile').click() }, 'Import')),
+    ...list.map(e => { const p = projects.get(e.id); return h('div', { class: 'prow' + (e.id === activeId ? ' on' : ''), title: e.updated ? 'Changed ' + new Date(e.updated).toLocaleString() : '', onclick: () => { openProject(e.id); if (narrow()) showProjects(false); } },
+      h('span', { class: 'dot ' + (p ? dotClass(p) : '') }), h('span', { class: 'pn' }, e.name), openTabs.includes(e.id) ? h('span', { class: 'hint', title: 'Open in a tab' }, 'tab') : null,
+      h('button', { title: 'Delete project', onclick: ev => { ev.stopPropagation(); deleteProject(e.id); } }, '🗑')); }),
+    ...(list.length ? [] : [h('div', { class: 'hint' }, 'No projects.')]));
+}
+function showSettings() {
+  const p = cur();
+  const keyRow = k => h('div', {}, h('label', {}, PROVIDERS[k].label + ' API key'),
+    h('input', { type: 'password', value: settings.keys[k], placeholder: 'Not set', style: 'width:100%', autocomplete: 'off', oninput: e => { settings.keys[k] = e.target.value.trim(); saveSettings(); } }));
+  const planRow = k => {
+    const pl = settings.plans[k], u = provUsage(k);
+    const set = (f, v) => { pl[f] = v; saveSettings(); for (const pr of projects.values()) if (pr.blocks.filter(b => b.provider === k).map(clampLimit).some(Boolean)) saveProject(pr); liveRefresh(); };
+    return [
+      h('span', { class: 'pname' }, PROVIDERS[k].label),
+      h('input', { type: 'number', min: 0, step: 'any', value: pl.value, title: '0 = no limit', inputmode: 'decimal', oninput: e => set('value', Math.max(0, +e.target.value || 0)) }),
+      h('select', { onchange: e => set('unit', e.target.value) }, h('option', { value: 'tok', selected: pl.unit === 'tok' }, 'tokens'), h('option', { value: 'usd', selected: pl.unit === 'usd' }, 'USD')),
+      h('select', { onchange: e => set('period', e.target.value) }, ...Object.keys(PERIODS).map(x => h('option', { value: x, selected: pl.period === x }, { '5h': '5 hours', '1d': '1 day', '7d': '7 days', '1M': '1 month' }[x]))),
+      h('input', { type: 'datetime-local', value: pl.start, oninput: e => set('start', e.target.value), onchange: e => set('start', e.target.value) }),
+      h('span', { class: 'hint usage' }, 'Used in this period: ', h('span', { class: 'pu', 'data-prov': k }, planUsedText(k)), ' · ', h('span', { class: 'rs', 'data-prov': k }, resetText(k))),
+    ];
+  };
+  const theme = h('select', { onchange: e => { settings.theme = e.target.value; saveSettings(); applyTheme(); } },
+    ...['system', 'light', 'dark'].map(t => h('option', { value: t, selected: settings.theme === t }, t[0].toUpperCase() + t.slice(1))));
+  const helperState = h('span', { class: 'hint' });
+  modal(title('Settings'),
+    h('h4', {}, 'API keys'), h('div', { class: 'hint' }, 'Keys stay in this browser (localStorage). The browser calls each API directly.'),
+    ...[...BUILTIN].map(keyRow),
+    h('h4', {}, 'Custom providers (OpenAI-compatible)'),
+    h('div', { class: 'hint' }, 'For DeepSeek, Qwen, OpenRouter, Ollama, and other APIs with the OpenAI chat format. Some providers block calls from a browser (CORS). OpenRouter accepts them and has DeepSeek and Qwen models. For Ollama, start it with OLLAMA_ORIGINS=*.'),
+    ...settings.customs.map(customRow),
+    (() => { const sel = h('select', {}, ...Object.keys(CUSTOM_PRESETS).map(k => h('option', { value: k }, k)));
+      return h('div', { class: 'row', style: 'margin-top:6px;justify-content:flex-start' }, sel, h('button', { style: 'flex:none', onclick: () => {
+        const pr = CUSTOM_PRESETS[sel.value]; settings.customs.push({ id: 'c_' + uid(), name: sel.value === 'Other' ? 'Custom' : sel.value, baseUrl: pr.baseUrl, key: '', models: [...pr.models], price: [0, 0] });
+        syncCustomProviders(); saveSettings(); showSettings(); } }, '+ Add provider')); })(),
+    h('h4', {}, 'Plan limits'), h('div', { class: 'hint' }, 'The APIs do not give the reset time. Set the limit, the period, and the start of one period. All projects share these limits.'),
+    h('div', { class: 'grid3', style: 'margin-top:6px' }, h('span', { class: 'h' }, 'Provider'), h('span', { class: 'h' }, 'Limit (0 = none)'), h('span', { class: 'h' }, 'Unit'), h('span', { class: 'h' }, 'Period'), h('span', { class: 'h' }, 'Reset start'),
+      ...Object.keys(PROVIDERS).flatMap(planRow)),
+    h('h4', {}, 'Project folder (this project)'),
+    h('div', { class: 'hint' }, window.showDirectoryPicker ? 'Select a folder on this computer, or keep the files in this browser.' : 'This browser cannot open a folder (for example on a phone). Keep the files in this browser and download them as a ZIP file.'),
+    h('div', { style: 'margin:6px 0' }, p.folder ? '📁 ' + p.folder : h('span', { class: 'hint' }, 'No folder selected.')),
+    h('div', { class: 'row', style: 'flex-wrap:wrap;justify-content:flex-start' },
+      window.showDirectoryPicker ? h('button', { style: 'flex:none', onclick: async () => { await pickFolder(p); showSettings(); } }, 'Select folder…') : null,
+      h('button', { style: 'flex:none', disabled: !!p.vfs, onclick: async () => { await useBrowserStorage(p); showSettings(); } }, 'Use browser storage'),
+      h('button', { style: 'flex:none', disabled: !p.vfs, onclick: () => downloadZip(p) }, 'Download ZIP'),
+      h('button', { style: 'flex:none', disabled: !p.folder, onclick: () => saveLogs(p) }, 'Save logs')),
+    h('h4', {}, 'Local helper'), h('div', { class: 'hint' }, 'Optional. The helper script gives agents a shell (run_shell). It is not part of version 1.'),
+    h('div', { class: 'row' },
+      h('div', {}, h('label', {}, 'Address'), h('input', { value: settings.helper.url, oninput: e => { settings.helper.url = e.target.value.trim(); saveSettings(); } })),
+      h('div', {}, h('label', {}, 'Token'), h('input', { type: 'password', value: settings.helper.token, oninput: e => { settings.helper.token = e.target.value.trim(); saveSettings(); } })),
+      h('div', { style: 'flex:none;align-self:flex-end' }, h('button', { onclick: async () => { helperState.textContent = 'Checking…'; helperState.textContent = (await pingHelper()) ? ' Helper responds.' : ' No response.'; } }, 'Test'), helperState)),
+    h('h4', {}, 'Theme'), theme,
+    h('h4', {}, 'Export and import'),
+    h('div', { class: 'row', style: 'justify-content:flex-start' },
+      h('button', { style: 'flex:none', onclick: () => exportProject(p) }, 'Export this project'),
+      h('button', { style: 'flex:none', onclick: () => $('#importFile').click() }, 'Import project…')));
+}
+function customRow(c) {
+  const upd = (f, v) => { c[f] = v; syncCustomProviders(); saveSettings(); liveRefresh(); };
+  const models = h('input', { value: (c.models || []).join(', '), placeholder: 'model-a, model-b', oninput: e => upd('models', e.target.value.split(',').map(x => x.trim()).filter(Boolean)) });
+  return h('div', { class: 'act', style: 'margin-top:8px' }, h('div', { class: 'ab' },
+    h('div', { class: 'row' },
+      h('div', {}, h('label', {}, 'Name'), h('input', { value: c.name, oninput: e => upd('name', e.target.value.trim() || 'Custom') })),
+      h('div', { style: 'flex:2' }, h('label', {}, 'Base URL'), h('input', { value: c.baseUrl, placeholder: 'https://…/v1', oninput: e => upd('baseUrl', e.target.value.trim()) }))),
+    h('div', { class: 'row' },
+      h('div', {}, h('label', {}, 'API key (empty for Ollama)'), h('input', { type: 'password', value: c.key, autocomplete: 'off', oninput: e => upd('key', e.target.value.trim()) })),
+      h('div', {}, h('label', {}, 'Price $ / 1M tokens (in, out)'), h('div', { class: 'row' },
+        h('input', { type: 'number', min: 0, step: 'any', value: c.price?.[0] ?? 0, oninput: e => upd('price', [+e.target.value || 0, c.price?.[1] || 0]) }),
+        h('input', { type: 'number', min: 0, step: 'any', value: c.price?.[1] ?? 0, oninput: e => upd('price', [c.price?.[0] || 0, +e.target.value || 0]) })))),
+    h('label', {}, 'Models (comma separated)'),
+    h('div', { class: 'row' }, models,
+      h('button', { style: 'flex:none', onclick: async e => { const bt = e.target; bt.disabled = true; try { const list = await fetchCustomModels(c); if (!list.length) throw new Error('The list is empty.'); upd('models', list.slice(0, 60)); models.value = c.models.join(', '); toast(`${list.length} models found.`); } catch (err) { toast('Cannot load models: ' + (err instanceof TypeError ? 'blocked (CORS) or wrong URL.' : err.message), 'err'); } bt.disabled = false; } }, 'Load models'),
+      h('button', { style: 'flex:none;color:var(--bad)', onclick: () => { if (!confirm(`Remove provider "${c.name}"? Blocks that use it stop working.`)) return; settings.customs = settings.customs.filter(x => x !== c); syncCustomProviders(); saveSettings(); showSettings(); } }, 'Remove'))));
+}
+function downloadZip(p) {
+  const hd = handles.get(p.id); if (!hd?.vfs) return;
+  const a = h('a', { href: URL.createObjectURL(makeZip(hd.files)), download: slug(p.name) + '-files.zip' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+// Update every view that shows settings or usage, at once.
+function liveRefresh() {
+  dirtyAll = false; renderCanvas(); if (sideTab === 'block') renderPanel(); renderTopbar(); renderTabs(); tickTexts();
+}
+function tickTexts() {
+  for (const el of document.querySelectorAll('.cd[data-prov]')) el.textContent = cdText(el.dataset.prov);
+  for (const el of document.querySelectorAll('.cdb[data-prov]')) el.textContent = cdShort(el.dataset.prov);
+  for (const el of document.querySelectorAll('.pu[data-prov]')) el.textContent = planUsedText(el.dataset.prov);
+  for (const el of document.querySelectorAll('.rs[data-prov]')) el.textContent = resetText(el.dataset.prov);
+}
+async function saveLogs(p) {
+  const ok = await ensurePerm(p, true); if (!ok) return toast('No access to the project folder.', 'err');
+  const data = { project: p.name, saved: new Date().toISOString(), log: p.log, blocks: p.blocks.map(b => ({ name: b.name, log: b.log })) };
+  if (await writeComposer(p, `logs/${new Date().toISOString().replace(/[:.]/g, '-')}.json`, JSON.stringify(data, null, 2))) toast('Logs saved.');
+}
+function exportProject(p) {
+  const data = structuredClone(p); data.export = { app: 'ai-composer', v: 1, at: new Date().toISOString() };
+  download(slug(p.name) + '.composer.json', JSON.stringify(data, null, 2));
+}
+$('#importFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.blocks)) throw new Error('This file is not an AI Composer project.');
+    const p = Object.assign(newProject(d.name || 'Imported'), d);
+    p.id = uid(); p.name = (d.name || 'Imported') + ' (import)'; p.folder = ''; delete p.export;
+    p.run = Object.assign(freshRun(), d.run || {}); if (isActive(p)) p.run.status = 'paused';
+    p.links ||= []; p.log ||= [];
+    for (const b of p.blocks) { b.usage ||= { in: 0, out: 0, tok: 0, usd: 0 }; b.log ||= []; b.skills ||= []; b.limit ||= { value: 500000, unit: 'tok' }; }
+    projects.set(p.id, p); saveProject(p, true); closeModal(); openProject(p.id); toast('Project imported.');
+  } catch (err) { toast('Import failed: ' + err.message, 'err'); }
+});
+
+function showSkills(selId) {
+  let sel = skills.find(s => s.id === selId) || skills[0];
+  const p = cur();
+  const save = () => { saveSkills(); for (const pr of projects.values()) writeSkillsIndex(pr); renderPanel(); };
+  const editor = sel ? h('div', {},
+    h('label', {}, 'Name'), h('input', { value: sel.name, style: 'width:100%', onchange: e => { sel.name = e.target.value.trim() || sel.name; save(); showSkills(sel.id); } }),
+    h('label', {}, 'One-line description (the Organizer reads this)'), h('input', { value: sel.desc, style: 'width:100%', onchange: e => { sel.desc = e.target.value.trim(); save(); showSkills(sel.id); } }),
+    h('label', {}, 'Skill text (the agent gets this in its context)'), h('textarea', { rows: 12, value: sel.body, onchange: e => { sel.body = e.target.value; save(); } }),
+    h('div', { class: 'row', style: 'margin-top:8px;justify-content:flex-end' },
+      h('button', { style: 'flex:none;color:var(--bad)', onclick: () => { if (!confirm(`Delete skill "${sel.name}"?`)) return; skills = skills.filter(s => s !== sel); for (const pr of projects.values()) pr.blocks.forEach(b => b.skills = b.skills.filter(x => x !== sel.id)); save(); showSkills(); } }, 'Delete skill')))
+    : h('div', { class: 'hint' }, 'No skills yet.');
+  modal(title('Skills'),
+    h('div', { class: 'skills', style: 'margin-top:10px' },
+      h('div', {},
+        h('div', { class: 'list' }, ...skills.map(s => h('div', { class: s === sel ? 'on' : '', onclick: () => showSkills(s.id) }, h('strong', {}, s.name), h('span', { class: 'hint' }, s.desc)))),
+        h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: () => { const s = { id: uid(), name: 'New skill', desc: '', body: '' }; skills.push(s); save(); showSkills(s.id); } }, '+ Add skill'))),
+      editor),
+    h('div', { class: 'row', style: 'margin-top:12px' },
+      h('span', { class: 'hint' }, p.skillsAssigned ? 'The Organizer of this project already assigned skills.' : 'The Organizer assigns skills at the next run.'),
+      h('button', { style: 'flex:none', disabled: !p.skillsAssigned, onclick: () => { p.skillsAssigned = false; touch(p); showSkills(sel?.id); } }, 'Assign again at next run')));
+}
+
+/* ================= Wiring ================= */
+$('#newTab').onclick = createProject;
+$('#projToggle').onclick = () => showProjects();
+$('#actBtn').onclick = () => { if (sideTab === 'actions') { sideTab = null; renderPanel(); } else showActions(); };
+$('#arrangeBtn').onclick = () => {
+  const p = cur(); autoArrange(p); $('#blocks').classList.add('arranging');
+  for (const b of p.blocks) { const el = document.querySelector(`.block[data-id="${b.id}"]`); if (el) { el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; } }
+  const t0 = performance.now(); const step = () => { drawLinks(); if (performance.now() - t0 < 330) requestAnimationFrame(step); else { $('#blocks').classList.remove('arranging'); saveProject(p); renderCanvas(); } };
+  requestAnimationFrame(step);
+};
+$('#settingsBtn').onclick = showSettings;
+$('#skillsBtn').onclick = () => showSkills();
+$('#task').oninput = e => { const p = cur(); p.task = e.target.value; saveProject(p); };
+$('#task').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); startRun(cur()); } };
+$('#task').addEventListener('input', () => renderTopbar());
+$('#mode').onchange = e => {
+  const p = cur(); p.mode = e.target.value;
+  if (p.mode === 'auto') {
+    const q = p.run.outbox.splice(0); q.forEach(m => dispatch(p, m));
+    for (const x of [...p.run.questions]) answerQuestion(p, x.id, x.options[0] + ' (auto mode)');
+    if (p.run.proposal) { buildTeam(p); kickoff(p); }
+    wake(p);
+  }
+  touch(p);
+};
+$('#runBtn').onclick = () => startRun(cur());
+$('#pauseBtn').onclick = () => pause(cur());
+$('#stopBtn').onclick = () => { const p = cur(); if (isActive(p) || confirm('Stop the run? Open tasks are removed.')) stopRun(p); };
+$('#addBlockBtn').onclick = () => addChild(cur());
+$('#memBtn').onclick = () => updateMemory(cur(), 'Manual update (Update memory button)', false);
+$('#canvasWrap').addEventListener('pointerdown', e => { if (e.target.id === 'canvasWrap' || e.target.id === 'canvas' || e.target.id === 'blocks') { const p = cur(); if (selection.get(p.id)) select(p, null); } });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+window.addEventListener('beforeunload', e => {
+  for (const p of projects.values()) saveProject(p, true);
+  if ([...projects.values()].some(isActive)) { e.preventDefault(); e.returnValue = ''; }
+});
+let lastPeriods = '';
+setInterval(() => {
+  tickTexts();
+  // When a plan period ends, usage resets: redraw the rings.
+  const key = Object.keys(PROVIDERS).map(k => provUsage(k).start).join();
+  if (key !== lastPeriods) { if (lastPeriods) { saveSettings(); liveRefresh(); } lastPeriods = key; }
+}, 1000);
+$('#zoomIn').onclick = () => setZoom(zoom * 1.2);
+$('#zoomOut').onclick = () => setZoom(zoom / 1.2);
+$('#zoomFit').onclick = () => { const p = cur(); setZoom(zoom < 0.999 && Math.abs(zoom - fitZoom(p)) < 0.01 ? 1 : fitZoom(p)); };
+$('#canvasWrap').addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+let lastNarrow = null;
+window.addEventListener('resize', () => { const n = innerWidth < 760 || innerHeight < 500; if (n !== lastNarrow && cur()) { lastNarrow = n; setZoom(n ? fitZoom(cur()) : 1); } });
+
+/* ================= Start ================= */
+(function init() {
+  lastNarrow = innerWidth < 760 || innerHeight < 500;
+  if (lastNarrow) for (const id of openTabs) fitPending.add(id);
+  if (!window.showDirectoryPicker && !LS.get('fsHint', false)) { LS.set('fsHint', true); setTimeout(() => toast('This browser cannot open a folder. In Settings, use "Browser storage" for agent files.'), 800); }
+  openTabs = openTabs.filter(id => index.some(e => e.id === id) && loadProject(id));
+  if (!openTabs.length) {
+    if (index.length) openProject(index[0].id); else createProject();
+    return;
+  }
+  if (!openTabs.includes(activeId)) activeId = openTabs[0];
+  saveTabs(); renderAll();
+})();
+</script>
+</body>
+</html>
