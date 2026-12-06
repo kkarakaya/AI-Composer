@@ -21,7 +21,7 @@ AI Composer is not an AI app. It only connects AI models and shows what they do.
 
 ## 3. Providers and models
 
-The app supports three providers:
+The app has three built-in providers, and you can add custom providers:
 
 | Provider  | Example models                 |
 |-----------|--------------------------------|
@@ -33,6 +33,24 @@ The app supports three providers:
 - You enter the API keys in **Settings**.
 - The app keeps the keys in `localStorage`. Strong secrecy is not necessary.
 - The model list for each provider is in a small table in the code. You can also type a model ID.
+
+### Custom providers (OpenAI-compatible)
+
+You can add more providers in **Settings → Custom providers**. Each one uses the OpenAI chat format (`POST <base URL>/chat/completions`). Examples: DeepSeek, Qwen, OpenRouter, Ollama.
+
+For each custom provider you set:
+
+- Name
+- Base URL (for example `https://api.deepseek.com/v1`)
+- API key (empty for a local Ollama)
+- Models (a list, or **Load models** reads `<base URL>/models`)
+- Price in $ per 1M tokens (input, output), for the cost display and the limits
+
+Presets fill the base URL and example models for DeepSeek, Qwen, OpenRouter, and Ollama. A custom provider has its own plan limit, like the other providers.
+
+Example use: Claude Opus 5.5 as the Organizer, DeepSeek or Qwen as the workers. The Organizer sees all available models and their prices when it proposes a team.
+
+**Limit:** the browser calls the API directly. Some providers block calls from a browser (CORS). Then the app shows an error. OpenRouter accepts browser calls and has DeepSeek and Qwen models. For Ollama, start it with `OLLAMA_ORIGINS=*`.
 
 ## 4. Agents (blocks)
 

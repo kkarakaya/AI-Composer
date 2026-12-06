@@ -118,6 +118,7 @@ main.withpanel #panel{display:block}
 .row{display:flex;gap:6px;align-items:center}
 .row>*{flex:1;min-width:0}
 #panel input:not([type=checkbox]),#panel select{width:100%}
+.dlg .row input:not([type=checkbox]),.dlg .act select{width:100%}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
 .chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;background:var(--soft);font-size:12px}
 .chip button{border:none;background:none;padding:0;color:var(--mute)}
@@ -263,6 +264,15 @@ const PRICES = {
   'gpt-6.2-astra': [8, 40], 'gpt-6.2-sol': [2, 10], 'gpt-6.1-terra': [1, 5], 'gpt-6-luna': [0.1, 0.5],
   'gemini-4-argon': [4, 20], 'gemini-3.8-flash': [0.75, 3.75], 'gemini-3.5-flash-lite': [0.3, 2.5], 'gemini-3.1-pro-preview': [2, 12],
 };
+// Presets for OpenAI-compatible providers. You can change all fields in Settings.
+const CUSTOM_PRESETS = {
+  DeepSeek: { baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'] },
+  Qwen: { baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', models: ['qwen-plus', 'qwen-max', 'qwen-turbo'] },
+  OpenRouter: { baseUrl: 'https://openrouter.ai/api/v1', models: ['deepseek/deepseek-chat', 'qwen/qwen-plus'] },
+  Ollama: { baseUrl: 'http://localhost:11434/v1', models: ['qwen3', 'deepseek-r1'] },
+  Other: { baseUrl: '', models: [] },
+};
+const BUILTIN = new Set(['anthropic', 'openai', 'gemini']);
 const PERIODS = { '5h': 5 * 3600e3, '1d': 864e5, '7d': 7 * 864e5, '1M': 'month' };
 const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
 const BW = 184, BH = 100, GRID = 22;
@@ -333,10 +343,23 @@ const DEFAULT_SETTINGS = {
   plans: { anthropic: { value: 0, unit: 'tok', period: '5h', start: '' }, openai: { value: 0, unit: 'usd', period: '1M', start: '' }, gemini: { value: 0, unit: 'usd', period: '1M', start: '' } },
   usage: {},
   helper: { url: 'http://localhost:7777', token: '' },
+  customs: [],   // [{id, name, baseUrl, key, models: [], price: [in, out]}]
   theme: 'system',
 };
 let settings = Object.assign(structuredClone(DEFAULT_SETTINGS), LS.get('settings', {}));
 for (const k of Object.keys(DEFAULT_SETTINGS.plans)) settings.plans[k] = Object.assign({}, DEFAULT_SETTINGS.plans[k], settings.plans[k]);
+settings.customs ||= [];
+// Put the custom providers into PROVIDERS, so that all menus and limits use them.
+function syncCustomProviders() {
+  for (const k of Object.keys(PROVIDERS)) if (!BUILTIN.has(k)) delete PROVIDERS[k];
+  for (const c of settings.customs) {
+    PROVIDERS[c.id] = { label: c.name || 'Custom', models: c.models || [], custom: true };
+    settings.plans[c.id] = Object.assign({ value: 0, unit: 'usd', period: '1M', start: '' }, settings.plans[c.id]);
+  }
+}
+syncCustomProviders();
+const customOf = prov => settings.customs.find(c => c.id === prov);
+const providerReady = prov => !!(customOf(prov) ? customOf(prov).baseUrl : settings.keys[prov]);
 let skills = LS.get('skills', DEFAULT_SKILLS);
 let index = LS.get('projects', []);      // [{id, name, updated}]
 let openTabs = LS.get('tabs', []);       // [id]
@@ -354,7 +377,7 @@ const saveIndex = () => LS.set('projects', index);
 function mkBlock(name, role, x, y, parent, model, prompt) {
   return { id: uid(), name, role, provider: providerOf(model), model, prompt: prompt || PROMPTS[role] || PROMPTS.Worker, skills: [], limit: { value: 500000, unit: 'tok' }, x, y, parent: parent || null, usage: { in: 0, out: 0, tok: 0, usd: 0 }, log: [], now: '' };
 }
-function providerOf(model) { for (const [k, v] of Object.entries(PROVIDERS)) if (v.models.includes(model)) return k; return model.startsWith('gpt') || /^o\d/.test(model) ? 'openai' : model.startsWith('gemini') ? 'gemini' : 'anthropic'; }
+function providerOf(model) { const ks = Object.keys(PROVIDERS); for (const k of [...ks.filter(x => typeof providerReady !== 'function' || providerReady(x)), ...ks]) if (PROVIDERS[k].models.includes(model)) return k; return model.startsWith('gpt') || /^o\d/.test(model) ? 'openai' : model.startsWith('gemini') ? 'gemini' : 'anthropic'; }
 function freshRun() { return { status: 'idle', error: '', inbox: {}, outbox: [], conv: {}, nudges: 0, rr: 0, started: 0, memDue: false, questions: [], notes: {}, context: '', proposal: null, goal: '', kicked: false }; }
 function fixRun(p) { p.run = Object.assign(freshRun(), p.run || {}); for (const b of p.blocks) { b.now ||= ''; b.limit ||= { value: 500000, unit: 'tok' }; clampLimit(b); } return p; }
 function newProject(name) {
@@ -396,7 +419,7 @@ const cur = () => projects.get(activeId);
 function rt(p) { let r = RT.get(p.id); if (!r) { r = { loop: false, ctrl: null, working: null, waiters: [], shell: null, helper: false, py: null }; RT.set(p.id, r); } return r; }
 
 /* ================= Usage & limits ================= */
-function priceOf(model) { if (PRICES[model]) return PRICES[model]; const k = Object.keys(PRICES).find(k => model.startsWith(k)); return k ? PRICES[k] : [0, 0]; }
+function priceOf(model, prov) { const c = customOf(prov); if (c) return c.price || [0, 0]; if (PRICES[model]) return PRICES[model]; const k = Object.keys(PRICES).find(k => model.startsWith(k)); return k ? PRICES[k] : [0, 0]; }
 function periodBounds(plan) {
   if (!plan || !plan.start) return null;
   const start = Date.parse(plan.start); if (isNaN(start)) return null;
@@ -420,7 +443,7 @@ function provUsage(prov) {
   return u;
 }
 function addUsage(p, b, u) {
-  const pr = priceOf(b.model), usd = (u.in * pr[0] + u.out * pr[1]) / 1e6;
+  const pr = priceOf(b.model, b.provider), usd = (u.in * pr[0] + u.out * pr[1]) / 1e6;
   b.usage.in += u.in; b.usage.out += u.out; b.usage.tok += u.in + u.out; b.usage.usd += usd;
   const pu = provUsage(b.provider); pu.tok += u.in + u.out; pu.usd += usd; saveSettings();
   touch(p, b);
@@ -470,6 +493,11 @@ async function httpJson(url, opts, signal) {
   }
 }
 async function callModel(b, system, conv, tools, signal) {
+  const c = customOf(b.provider);
+  if (c) {
+    if (!c.baseUrl) throw new Error(`No base URL for ${c.name}. Add it in Settings.`);
+    return callOpenAI(c.key, b.model, system, mergeConv(conv), tools, signal, c.baseUrl);
+  }
   const key = settings.keys[b.provider];
   if (!key) throw new Error(`No API key for ${PROVIDERS[b.provider]?.label || b.provider}. Add it in Settings.`);
   const fn = { anthropic: callAnthropic, openai: callOpenAI, gemini: callGemini }[b.provider];
@@ -499,7 +527,7 @@ async function callAnthropic(key, model, system, conv, tools, signal) {
   const u = j.usage || {};
   return { message: { role: 'assistant', content, raw: { p: 'anthropic', content: j.content } }, usage: { in: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), out: u.output_tokens || 0 } };
 }
-async function callOpenAI(key, model, system, conv, tools, signal) {
+async function callOpenAI(key, model, system, conv, tools, signal, baseUrl) {
   const messages = [{ role: 'system', content: system }];
   for (const m of conv) {
     if (m.role === 'user') {
@@ -510,20 +538,26 @@ async function callOpenAI(key, model, system, conv, tools, signal) {
       const text = m.content.filter(c => c.type === 'text').map(c => c.text).join('\n\n');
       const uses = m.content.filter(c => c.type === 'tool_use');
       const msg = { role: 'assistant', content: text || null };
+      if (baseUrl && m.raw?.reasoning) msg.reasoning_content = m.raw.reasoning;   // some providers (DeepSeek) need it back
       if (uses.length) msg.tool_calls = uses.map(u => ({ id: u.id, type: 'function', function: { name: u.name, arguments: JSON.stringify(u.input || {}) } }));
       messages.push(msg);
     }
   }
-  const body = { model, messages, max_completion_tokens: 16000 };
+  const body = { model, messages, ...(baseUrl ? { max_tokens: 8000 } : { max_completion_tokens: 16000 }) };
   if (tools.length) body.tools = tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
-  const j = await httpJson('https://api.openai.com/v1/chat/completions', {
-    method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
-  }, signal);
+  const url = (baseUrl ? baseUrl.replace(/\/+$/, '') : 'https://api.openai.com/v1') + '/chat/completions';
+  let j;
+  try {
+    j = await httpJson(url, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...(key ? { authorization: 'Bearer ' + key } : {}) } }, signal);
+  } catch (e) {
+    if (baseUrl && e instanceof TypeError) throw new Error(`Cannot reach ${url}. The provider may block calls from a browser (CORS), or the address is wrong. Try OpenRouter, or a local proxy.`);
+    throw e;
+  }
   const m = j.choices?.[0]?.message || {}, content = [];
   if (m.content) content.push({ type: 'text', text: m.content });
   if (m.refusal) content.push({ type: 'text', text: '(The model declined: ' + m.refusal + ')' });
   for (const tc of m.tool_calls || []) { let input = {}; try { input = JSON.parse(tc.function.arguments || '{}'); } catch { input = { _raw: tc.function.arguments }; } content.push({ type: 'tool_use', id: tc.id, name: tc.function.name, input }); }
-  return { message: { role: 'assistant', content }, usage: { in: j.usage?.prompt_tokens || 0, out: j.usage?.completion_tokens || 0 } };
+  return { message: { role: 'assistant', content, ...(m.reasoning_content ? { raw: { p: 'openai', reasoning: m.reasoning_content } } : {}) }, usage: { in: j.usage?.prompt_tokens || 0, out: j.usage?.completion_tokens || 0 } };
 }
 async function callGemini(key, model, system, conv, tools, signal) {
   const contents = conv.map(m => ({
@@ -545,6 +579,11 @@ async function callGemini(key, model, system, conv, tools, signal) {
   }
   const u = j.usageMetadata || {};
   return { message: { role: 'assistant', content, raw: { p: 'gemini', parts } }, usage: { in: u.promptTokenCount || 0, out: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) } };
+}
+
+async function fetchCustomModels(c) {
+  const j = await httpJson(c.baseUrl.replace(/\/+$/, '') + '/models', { headers: c.key ? { authorization: 'Bearer ' + c.key } : {} });
+  return (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean).sort();
 }
 
 /* ================= Folder (File System Access API) ================= */
@@ -995,15 +1034,16 @@ function resume(p) {
 async function proposeTeam(p, feedback) {
   const root = rootOf(p), r = rt(p);
   const lim = limitProblem(root); if (lim) throw new Error(lim);
-  const avail = Object.keys(PROVIDERS).filter(k => settings.keys[k]);
-  const models = (avail.length ? avail : [root.provider]).flatMap(k => PROVIDERS[k].models);
+  const avail = Object.keys(PROVIDERS).filter(providerReady);
+  const models = [...new Set((avail.length ? avail : [root.provider]).flatMap(k => PROVIDERS[k].models))];
   const tool = { name: 'propose_team', description: 'Propose the team of agents below you.', schema: S({
     reason: { type: 'string', description: 'One or two sentences: why this team.' },
     agents: { type: 'array', items: S({ name: { type: 'string' }, role: { type: 'string' }, parent: { type: 'string', description: `"${root.name}" or the name of another proposed agent` }, prompt: { type: 'string', description: 'The task of the agent, 1 to 3 short sentences' }, model: { type: 'string', enum: models } }, ['name', 'role', 'parent', 'prompt']) },
     links: { type: 'array', description: 'Optional. Extra links between agents that must talk directly.', items: S({ a: { type: 'string' }, b: { type: 'string' } }) },
   }, ['reason', 'agents']) };
   const sys = `You are "${root.name}", the Organizer of a team of AI agents in AI Composer. You plan the team. You do not do the task now.`;
-  const prompt = `Main task:\n${p.run.goal || p.task}\n\nPropose a small team of agents below you for this task (usually 2 to 6). Add layers only when they help. Keep the prompts short. Use cheaper models for simple work.` +
+  const modelInfo = (avail.length ? avail : [root.provider]).map(k => `${PROVIDERS[k].label}: ${PROVIDERS[k].models.join(', ')}${customOf(k)?.price ? ` ($${customOf(k).price[0]}/$${customOf(k).price[1]} per 1M tokens)` : ''}`).join('\n');
+  const prompt = `Main task:\n${p.run.goal || p.task}\n\nPropose a small team of agents below you for this task (usually 2 to 6). Add layers only when they help. Keep the prompts short. Use cheaper models for simple work.\nAvailable models:\n${modelInfo}` +
     (feedback ? `\n\nThe user wants changes to your last proposal:\n${feedback}\n\nLast proposal:\n${JSON.stringify(p.run.lastProposal)}` : '') + '\n\nCall propose_team one time.';
   r.working = root.id; setNow(p, root, 'Plans a team for the task.'); touch(p, root);
   try {
@@ -1025,7 +1065,8 @@ function buildTeam(p) {
     pending = pending.filter(a => {
       const par = made.get(String(a.parent || root.name).toLowerCase()) || (guard > 8 ? root : null);
       if (!par) return true;
-      const model = a.model && providerOf(a.model) && PROVIDERS[providerOf(a.model)].models.includes(a.model) ? a.model : (WORKER_MODEL[root.provider] || root.model);
+      const okModel = a.model && Object.keys(PROVIDERS).some(k => providerReady(k) && PROVIDERS[k].models.includes(a.model));
+      const model = okModel ? a.model : (WORKER_MODEL[root.provider] || root.model);
       const b = mkBlock(uniqueName(p, String(a.name)), String(a.role || 'Worker'), 0, 0, par.id, model, String(a.prompt || ''));
       clampLimit(b); p.blocks.push(b); made.set(String(a.name).toLowerCase(), b);
       return false;
@@ -1434,7 +1475,7 @@ function renderPanel() {
     h('button', { class: 'ghost', title: 'Close', onclick: () => { sideTab = null; selection.set(p.id, null); renderCanvas(); renderPanel(); } }, '×')));
   if (sideTab === 'actions') { panel.append(h('div', { id: 'actList' })); renderActionsLive(true); return; }
   const upd = (fn, full) => e => { fn(e.target); touch(p, b); if (full) renderPanel(); };
-  const prov = h('select', { onchange: upd(t => { b.provider = t.value; b.model = PROVIDERS[t.value].models[0]; clampLimit(b); }, true) },
+  const prov = h('select', { onchange: upd(t => { b.provider = t.value; b.model = PROVIDERS[t.value].models[0] || ''; clampLimit(b); }, true) },
     ...Object.entries(PROVIDERS).map(([k, v]) => h('option', { value: k, selected: k === b.provider }, v.label)));
   const dl = h('datalist', { id: 'models-dl' }, ...(PROVIDERS[b.provider]?.models || []).map(m => h('option', { value: m })));
   const model = h('input', { value: b.model, list: 'models-dl', oninput: upd(t => { if (t.value.trim()) b.model = t.value.trim(); }) });
@@ -1659,7 +1700,14 @@ function showSettings() {
   const helperState = h('span', { class: 'hint' });
   modal(title('Settings'),
     h('h4', {}, 'API keys'), h('div', { class: 'hint' }, 'Keys stay in this browser (localStorage). The browser calls each API directly.'),
-    ...Object.keys(PROVIDERS).map(keyRow),
+    ...[...BUILTIN].map(keyRow),
+    h('h4', {}, 'Custom providers (OpenAI-compatible)'),
+    h('div', { class: 'hint' }, 'For DeepSeek, Qwen, OpenRouter, Ollama, and other APIs with the OpenAI chat format. Some providers block calls from a browser (CORS). OpenRouter accepts them and has DeepSeek and Qwen models. For Ollama, start it with OLLAMA_ORIGINS=*.'),
+    ...settings.customs.map(customRow),
+    (() => { const sel = h('select', {}, ...Object.keys(CUSTOM_PRESETS).map(k => h('option', { value: k }, k)));
+      return h('div', { class: 'row', style: 'margin-top:6px;justify-content:flex-start' }, sel, h('button', { style: 'flex:none', onclick: () => {
+        const pr = CUSTOM_PRESETS[sel.value]; settings.customs.push({ id: 'c_' + uid(), name: sel.value === 'Other' ? 'Custom' : sel.value, baseUrl: pr.baseUrl, key: '', models: [...pr.models], price: [0, 0] });
+        syncCustomProviders(); saveSettings(); showSettings(); } }, '+ Add provider')); })(),
     h('h4', {}, 'Plan limits'), h('div', { class: 'hint' }, 'The APIs do not give the reset time. Set the limit, the period, and the start of one period. All projects share these limits.'),
     h('div', { class: 'grid3', style: 'margin-top:6px' }, h('span', { class: 'h' }, 'Provider'), h('span', { class: 'h' }, 'Limit (0 = none)'), h('span', { class: 'h' }, 'Unit'), h('span', { class: 'h' }, 'Period'), h('span', { class: 'h' }, 'Reset start'),
       ...Object.keys(PROVIDERS).flatMap(planRow)),
@@ -1681,6 +1729,23 @@ function showSettings() {
     h('div', { class: 'row', style: 'justify-content:flex-start' },
       h('button', { style: 'flex:none', onclick: () => exportProject(p) }, 'Export this project'),
       h('button', { style: 'flex:none', onclick: () => $('#importFile').click() }, 'Import project…')));
+}
+function customRow(c) {
+  const upd = (f, v) => { c[f] = v; syncCustomProviders(); saveSettings(); liveRefresh(); };
+  const models = h('input', { value: (c.models || []).join(', '), placeholder: 'model-a, model-b', oninput: e => upd('models', e.target.value.split(',').map(x => x.trim()).filter(Boolean)) });
+  return h('div', { class: 'act', style: 'margin-top:8px' }, h('div', { class: 'ab' },
+    h('div', { class: 'row' },
+      h('div', {}, h('label', {}, 'Name'), h('input', { value: c.name, oninput: e => upd('name', e.target.value.trim() || 'Custom') })),
+      h('div', { style: 'flex:2' }, h('label', {}, 'Base URL'), h('input', { value: c.baseUrl, placeholder: 'https://…/v1', oninput: e => upd('baseUrl', e.target.value.trim()) }))),
+    h('div', { class: 'row' },
+      h('div', {}, h('label', {}, 'API key (empty for Ollama)'), h('input', { type: 'password', value: c.key, autocomplete: 'off', oninput: e => upd('key', e.target.value.trim()) })),
+      h('div', {}, h('label', {}, 'Price $ / 1M tokens (in, out)'), h('div', { class: 'row' },
+        h('input', { type: 'number', min: 0, step: 'any', value: c.price?.[0] ?? 0, oninput: e => upd('price', [+e.target.value || 0, c.price?.[1] || 0]) }),
+        h('input', { type: 'number', min: 0, step: 'any', value: c.price?.[1] ?? 0, oninput: e => upd('price', [c.price?.[0] || 0, +e.target.value || 0]) })))),
+    h('label', {}, 'Models (comma separated)'),
+    h('div', { class: 'row' }, models,
+      h('button', { style: 'flex:none', onclick: async e => { const bt = e.target; bt.disabled = true; try { const list = await fetchCustomModels(c); if (!list.length) throw new Error('The list is empty.'); upd('models', list.slice(0, 60)); models.value = c.models.join(', '); toast(`${list.length} models found.`); } catch (err) { toast('Cannot load models: ' + (err instanceof TypeError ? 'blocked (CORS) or wrong URL.' : err.message), 'err'); } bt.disabled = false; } }, 'Load models'),
+      h('button', { style: 'flex:none;color:var(--bad)', onclick: () => { if (!confirm(`Remove provider "${c.name}"? Blocks that use it stop working.`)) return; settings.customs = settings.customs.filter(x => x !== c); syncCustomProviders(); saveSettings(); showSettings(); } }, 'Remove'))));
 }
 function downloadZip(p) {
   const hd = handles.get(p.id); if (!hd?.vfs) return;
